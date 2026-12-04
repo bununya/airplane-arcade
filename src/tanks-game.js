@@ -267,8 +267,11 @@ function createBotBrain() {
     targetKind: 'none',
     targetPlayer: null,
     orbitSign: Math.random() < .5 ? -1 : 1,
-    attackStyle: Math.random() < .48 ? 'orbit' : 'approach',
+    attackStyle: Math.random() < .64 ? 'orbit' : 'approach',
     attackStyleIn: randomBetween(1.4, 3.1),
+    planMode: null,
+    planUntil: 0,
+    safeSpot: null,
     targetPowerup: null,
     input: { forward: false, backward: false, left: false, right: false, shoot: false }
   };
@@ -1287,7 +1290,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     return closest;
   }
 
-  function chooseBotDodgePoint(tank, threat, goal) {
+  function chooseBotDodgePoint(tank, threat, goal, riskMap) {
     const current = mazeCellAt(maze, tank.x, tank.y);
     const cell = maze.grid[current.row][current.col];
     const directions = [
@@ -1314,7 +1317,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       const goalGain = goal
         ? Math.hypot(tank.x - goal.x, tank.y - goal.y) - Math.hypot(point.x - goal.x, point.y - goal.y)
         : 0;
-      const score = clearance + goalGain * .14 + Math.random() * maze.cell * .025;
+      const bulletPressure = riskMap[row * maze.cols + col];
+      const score = clearance + goalGain * .14 - bulletPressure * maze.cell * 1.6
+        + Math.random() * maze.cell * .025;
       if (!best || score > best.score) best = { ...point, score };
     }
     return best ? { x: best.x, y: best.y } : null;
@@ -1327,7 +1332,60 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     return !wall || wall.time >= .99;
   }
 
+  function buildBotBulletRiskMap(index) {
+    const risk = new Uint8Array(maze.cols * maze.rows);
+    const firstBullet = Math.max(0, bullets.length - 96);
+    for (let bulletIndex = firstBullet; bulletIndex < bullets.length; bulletIndex += 1) {
+      const bullet = bullets[bulletIndex];
+      if (bullet.dead || bullet.owner === index || bullet.rangeExpired) continue;
+      // Count live projectiles where they are now; trajectory evasion is handled
+      // separately by the short, local dodge check.
+      const cell = mazeCellAt(maze, bullet.x, bullet.y);
+      const key = cell.row * maze.cols + cell.col;
+      risk[key] = Math.min(9, risk[key] + (bullet.type === 'rocket' ? 2 : 1));
+    }
+    return risk;
+  }
+
+  function botPathRisk(path, riskMap) {
+    let risk = 0;
+    for (let index = 1; index < path.length; index += 1) {
+      const cell = path[index];
+      risk += riskMap[cell.row * maze.cols + cell.col];
+    }
+    return risk;
+  }
+
+  function chooseBotSafeSpot(tank, enemies, riskMap) {
+    const current = mazeCellAt(maze, tank.x, tank.y);
+    const enemyCells = enemies.map((enemy) => mazeCellAt(maze, enemy.tank.x, enemy.tank.y));
+    let best = null;
+    for (let row = 0; row < maze.rows; row += 1) {
+      for (let col = 0; col < maze.cols; col += 1) {
+        const tile = maze.grid[row][col];
+        const exits = Number(!tile.top) + Number(!tile.right) + Number(!tile.bottom) + Number(!tile.left);
+        if (exits < 2) continue;
+        let enemyDistance = Infinity;
+        for (const enemy of enemyCells) {
+          enemyDistance = Math.min(enemyDistance, Math.abs(col - enemy.col) + Math.abs(row - enemy.row));
+        }
+        if (!Number.isFinite(enemyDistance)) enemyDistance = 0;
+        const travelDistance = Math.abs(col - current.col) + Math.abs(row - current.row);
+        const bulletPressure = riskMap[row * maze.cols + col];
+        const score = enemyDistance + exits * .48 - travelDistance * .24 - bulletPressure * 1.4
+          + Math.random() * .12;
+        if (!best || score > best.score) best = { col, row, score };
+      }
+    }
+    return best ? {
+      x: maze.left + (best.col + .5) * maze.cell,
+      y: maze.top + (best.row + .5) * maze.cell
+    } : null;
+  }
+
   function refreshBotTarget(tank, index) {
+    const brain = tank.bot;
+    const bulletRisk = buildBotBulletRiskMap(index);
     const enemies = tanks.map((other, otherIndex) => ({
       tank: other,
       index: otherIndex,
@@ -1340,30 +1398,58 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       distance: nearestEnemy.distance
     } : null;
 
-    if (!tank.power && powerups.length) {
-      const currentPower = tank.bot.targetPowerup
-        ? powerups.find((powerup) => powerup.col === tank.bot.targetPowerup.col && powerup.row === tank.bot.targetPowerup.row)
-        : null;
-      const nearestPower = currentPower || powerups.map((powerup) => ({
-        powerup,
-        distance: routeDistance(tank.x, tank.y, powerup.x, powerup.y) * randomBetween(.94, 1.07)
-      })).sort((a, b) => a.distance - b.distance)[0]?.powerup;
-      const powerDistance = nearestPower ? routeDistance(tank.x, tank.y, nearestPower.x, nearestPower.y) : Infinity;
-      const keepPickupTarget = currentPower && powerDistance < maze.cell * 4;
-      if (nearestPower && (keepPickupTarget || !target || powerDistance < target.distance * 1.5 + maze.cell
-        || Math.random() < .38)) {
-        target = {
-          kind: 'powerup', index: null,
-          x: nearestPower.x, y: nearestPower.y,
-          distance: powerDistance
-        };
+    const currentPower = brain.targetPowerup
+      ? powerups.find((powerup) => powerup.col === brain.targetPowerup.col && powerup.row === brain.targetPowerup.row)
+      : null;
+    const powerOptions = powerups.map((powerup) => {
+      const start = mazeCellAt(maze, tank.x, tank.y);
+      const end = mazeCellAt(maze, powerup.x, powerup.y);
+      const path = findMazeCellPath(maze, start, end);
+      if (!path) return null;
+      const startX = maze.left + (start.col + .5) * maze.cell;
+      const startY = maze.top + (start.row + .5) * maze.cell;
+      const endX = maze.left + (end.col + .5) * maze.cell;
+      const endY = maze.top + (end.row + .5) * maze.cell;
+      const distance = (path.length - 1) * maze.cell + Math.hypot(tank.x - startX, tank.y - startY)
+        + Math.hypot(powerup.x - endX, powerup.y - endY);
+      const risk = botPathRisk(path, bulletRisk);
+      return { powerup, path, distance, risk, cost: distance + risk * maze.cell * 2.2 };
+    }).filter(Boolean);
+    const selectedPower = (powerOptions.find((option) => option.powerup === currentPower && option.risk < 2)
+      || powerOptions.sort((a, b) => a.cost - b.cost)[0]);
+    const powerRouteAvailable = Boolean(selectedPower && !tank.power);
+    const powerRouteUnsafe = Boolean(powerRouteAvailable && selectedPower.risk >= 2);
+
+    if (brain.planMode === 'powerup' && (!powerRouteAvailable || powerRouteUnsafe)) brain.planUntil = 0;
+    if (brain.planUntil <= simTime) {
+      if (powerRouteUnsafe) {
+        brain.planMode = 'safe';
+      } else if (powerRouteAvailable) {
+        const choice = Math.random();
+        brain.planMode = choice < .72 ? 'powerup' : choice < .9 ? 'enemy' : 'safe';
+      } else {
+        brain.planMode = Math.random() < .76 ? 'enemy' : 'safe';
       }
+      brain.planUntil = simTime + randomBetween(2.7, 4.4);
+      brain.safeSpot = brain.planMode === 'safe' ? chooseBotSafeSpot(tank, enemies, bulletRisk) : null;
+      if (brain.planMode === 'safe' && !brain.safeSpot) brain.planMode = 'enemy';
     }
 
-    tank.bot.targetKind = target?.kind || 'none';
-    tank.bot.targetPlayer = target?.index ?? null;
-    tank.bot.targetPoint = target ? { x: target.x, y: target.y } : null;
-    tank.bot.targetPowerup = target?.kind === 'powerup'
+    if (brain.planMode === 'powerup' && selectedPower && !powerRouteUnsafe) {
+      const powerup = selectedPower.powerup;
+      target = { kind: 'powerup', index: null, x: powerup.x, y: powerup.y, distance: selectedPower.cost };
+    } else if (brain.planMode === 'safe' && brain.safeSpot) {
+      target = {
+        kind: 'safe', index: nearestEnemy?.index ?? null,
+        x: brain.safeSpot.x, y: brain.safeSpot.y,
+        distance: nearestEnemy?.distance ?? 0
+      };
+    }
+
+    brain.targetKind = target?.kind || 'none';
+    brain.targetPlayer = target?.index ?? null;
+    brain.targetPoint = target ? { x: target.x, y: target.y } : null;
+    brain.targetPowerup = target?.kind === 'powerup'
       ? { col: mazeCellAt(maze, target.x, target.y).col, row: mazeCellAt(maze, target.x, target.y).row }
       : null;
   }
@@ -1379,7 +1465,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       brain.dodgeCheckIn = randomBetween(.12, .19);
       if (!brain.dodgePoint) {
         const threat = findBotBulletThreat(tank, index);
-        const point = threat && chooseBotDodgePoint(tank, threat, brain.targetPoint);
+        const point = threat && chooseBotDodgePoint(tank, threat, brain.targetPoint, buildBotBulletRiskMap(index));
         if (point) {
           brain.dodgePoint = point;
           brain.dodgeUntil = simTime + randomBetween(.42, .68);
@@ -1392,7 +1478,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       brain.angleBias = randomBetween(-.17, .17);
       if (Math.random() < .12) brain.orbitSign *= -1;
       if (brain.attackStyleIn <= 0) {
-        brain.attackStyle = Math.random() < .46 ? 'orbit' : 'approach';
+        brain.attackStyle = Math.random() < .62 ? 'orbit' : 'approach';
         brain.attackStyleIn = randomBetween(1.5, 3.4);
       }
     }
@@ -1403,9 +1489,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       goal = brain.targetPoint || { x: maze.left + maze.width / 2, y: maze.top + maze.height / 2 };
     }
     let waypoint = routeWaypoint(tank.x, tank.y, goal.x, goal.y);
-    const targetCandidate = brain.targetKind === 'enemy' ? tanks[brain.targetPlayer] : null;
+    const canFight = brain.targetKind === 'enemy' || brain.targetKind === 'safe';
+    const targetCandidate = canFight && brain.targetPlayer !== null ? tanks[brain.targetPlayer] : null;
     const target = targetCandidate && !targetCandidate.exploding ? targetCandidate : null;
-    if (!target && brain.targetKind === 'enemy') {
+    if (!target && canFight && brain.targetPlayer !== null) {
       refreshBotTarget(tank, index);
       goal = brain.targetPoint || goal;
       waypoint = routeWaypoint(tank.x, tank.y, goal.x, goal.y);
@@ -1414,7 +1501,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (dodging) waypoint = brain.dodgePoint;
     const targetDistance = target ? Math.hypot(target.x - tank.x, target.y - tank.y) : Infinity;
     const hasSight = Boolean(target && botLineOfSight(tank, target));
-    if (target && hasSight && !dodging) {
+    const atSafeSpot = Boolean(brain.targetKind === 'safe' && brain.targetPoint
+      && Math.hypot(tank.x - brain.targetPoint.x, tank.y - brain.targetPoint.y) < maze.cell * .22);
+    if (target && hasSight && !dodging && brain.targetKind === 'enemy') {
       const aim = Math.atan2(target.y - tank.y, target.x - tank.x);
       waypoint = brain.attackStyle === 'orbit' && targetDistance < maze.cell * .95
         ? { x: tank.x + Math.cos(aim + brain.orbitSign * Math.PI / 2) * maze.cell * .72,
@@ -1423,14 +1512,16 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
           ? { x: tank.x, y: tank.y }
           : { x: target.x, y: target.y };
     }
+    if (target && hasSight && !dodging && atSafeSpot) waypoint = { x: tank.x, y: tank.y };
 
     const moveX = waypoint.x - tank.x;
     const moveY = waypoint.y - tank.y;
     const moveDistance = Math.hypot(moveX, moveY);
     let desiredAngle = Math.atan2(moveY, moveX);
-    if (target && hasSight && !dodging) {
+    if (target && hasSight && !dodging && (brain.targetKind === 'enemy' || atSafeSpot)) {
       const aim = Math.atan2(target.y - tank.y, target.x - tank.x);
       const orbitOffset = brain.attackStyle === 'orbit'
+        && brain.targetKind === 'enemy'
         ? brain.orbitSign * (targetDistance < maze.cell * .8 ? .92 : .3)
         : 0;
       desiredAngle = aim + brain.angleBias + orbitOffset;
@@ -1440,7 +1531,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const error = Math.atan2(Math.sin(desiredAngle - tank.angle), Math.cos(desiredAngle - tank.angle));
     const turnLeft = error < -.12;
     const turnRight = error > .12;
-    const backingAway = Boolean(!dodging && target && hasSight && brain.attackStyle !== 'orbit' && targetDistance < maze.cell * 1.18);
+    const backingAway = Boolean(!dodging && brain.targetKind === 'enemy' && target && hasSight
+      && brain.attackStyle !== 'orbit' && targetDistance < maze.cell * 1.18);
     const driveForward = dodging
       ? moveDistance > tank.radius * .7 && Math.abs(error) < 1.25
       : !backingAway && moveDistance > tank.radius * 1.3 && Math.abs(error) < 1.05;
@@ -1449,7 +1541,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     let shoot = false;
     if (brain.fireCheckIn <= 0) {
       brain.fireCheckIn = randomBetween(.34, .52);
-      if (target && hasSight) {
+      if (!dodging && target && hasSight && (brain.targetKind === 'enemy' || atSafeSpot)) {
         const leadTime = Math.max(.06, Math.min(.55, targetDistance / BULLET_SPEED));
         let aimX = target.x + target.vx * leadTime;
         let aimY = target.y + target.vy * leadTime;

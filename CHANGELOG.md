@@ -5,6 +5,7 @@
 - Moved the project’s release and automatic update configuration to the `bununya` GitHub account.
 - Added lightweight projectile dodging for bots, using short look-ahead checks and nearby open lanes.
 - Prevented bot-fired ricochets from eliminating their shooter, added modest target-leading, and removed blind roaming shots.
+- Made bots favor power-ups only when the route is not crowded with live shots; they also sometimes fight or move to an open, safer position.
 
 ## 1.6.8
 
