@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.9
+
+- Moved the project’s release and automatic update configuration to the `bununya` GitHub account.
+
 ## 1.6.8
 
 - Added stable GitHub Release checks, background downloads, and install-on-exit updates for the Windows installer.

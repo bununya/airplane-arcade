@@ -1,13 +1,13 @@
 {
   "name": "airplane-arcade",
-  "version": "1.6.8",
+  "version": "1.6.9",
   "description": "A local multiplayer arcade with Timebomb and tank maze battles.",
   "main": "main.js",
   "author": "Airplane",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ykjudah/airplane-arcade.git"
+    "url": "https://github.com/bununya/airplane-arcade.git"
   },
   "scripts": {
     "start": "electron .",
@@ -35,7 +35,9 @@
     ],
     "win": {
       "icon": "assets/airplane.ico",
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "artifactName": "Airplane-${version}-Windows-x64-Setup.${ext}"
     },
     "nsis": {
@@ -48,7 +50,7 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "ykjudah",
+      "owner": "bununya",
       "repo": "airplane-arcade",
       "releaseType": "release"
     }

@@ -14,7 +14,7 @@ Drive through a changing gray maze, ricochet shots off walls, and be the last ta
 
 ## Get Airplane for Windows
 
-Download the latest **Airplane Windows x64 Setup** from [GitHub Releases](https://github.com/ykjudah/airplane-arcade/releases/latest), run the installer, and launch Airplane from the Start menu or desktop shortcut.
+Download the latest **Airplane Windows x64 Setup** from [GitHub Releases](https://github.com/bununya/airplane-arcade/releases/latest), run the installer, and launch Airplane from the Start menu or desktop shortcut.
 
 Installed copies check GitHub Releases when they open, download stable updates in the background, and install them when Airplane closes. The earlier portable EXE cannot update itself; install the Setup package once to move to the automatic update channel.
 
