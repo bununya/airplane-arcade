@@ -1,6 +1,6 @@
 {
   "name": "airplane-arcade",
-  "version": "1.6.9",
+  "version": "1.7.0",
   "description": "A local multiplayer arcade with Timebomb and tank maze battles.",
   "main": "main.js",
   "author": "Airplane",

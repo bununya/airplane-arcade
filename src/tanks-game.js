@@ -2,17 +2,17 @@ const WIDTH = 1200;
 const HEIGHT = 600;
 const WALL_THICKNESS = 7;
 const TANK_RADIUS = 18;
-const TINY_MAP_MOVE_SPEED = 210;
+const TINY_MAP_MOVE_SPEED = 198;
 const TINY_MAP_ACCELERATION = 540;
 const BULLET_RADIUS = 5;
-const BULLET_SPEED = 210;
+const BULLET_SPEED = 207;
 const BULLET_LIFETIME = 8;
 const MAGAZINE_SIZE = 6;
 const RELOAD_SECONDS = 3;
 const MAX_CONTACTS_PER_FRAME = 24;
 const TAU = Math.PI * 2;
-const POWERUP_MIN_GAP = 7;
-const POWERUP_MAX_GAP = 22;
+const POWERUP_MIN_GAP = 6;
+const POWERUP_MAX_GAP = 18;
 const LASER_SPEED = 1800;
 const MAX_BOTS = 4;
 
@@ -236,6 +236,7 @@ function makeTank(player, col, row, maze, paletteIndex = player) {
     bot: null,
     scale,
     radius: TANK_RADIUS * scale,
+    movementScale: maze.movementScale || 1,
     speedScale: 1,
     x: maze.left + (col + .5) * maze.cell,
     y: maze.top + (row + .5) * maze.cell,
@@ -259,10 +260,10 @@ function createBotBrain() {
   return {
     thinkIn: randomBetween(0, .3),
     fireCheckIn: randomBetween(.4, .7),
-    dodgeCheckIn: randomBetween(0, .16),
+    dodgeCheckIn: randomBetween(0, .1),
     dodgeUntil: 0,
     dodgePoint: null,
-    angleBias: randomBetween(-.18, .18),
+    angleBias: randomBetween(-.08, .08),
     targetPoint: null,
     targetKind: 'none',
     targetPlayer: null,
@@ -797,11 +798,12 @@ function makeBullet(tank, player, angle, simTime, options = {}) {
   const dy = Math.sin(angle);
   const side = options.side || 0;
   const radius = options.radius ?? BULLET_RADIUS;
+  const speed = options.speed ?? BULLET_SPEED * (tank.movementScale || 1);
   return {
     x: tank.x + dx * (tank.radius + radius + 1) - dy * side,
     y: tank.y + dy * (tank.radius + radius + 1) + dx * side,
-    vx: dx * (options.speed || BULLET_SPEED),
-    vy: dy * (options.speed || BULLET_SPEED),
+    vx: dx * speed,
+    vy: dy * speed,
     owner: player,
     age: 0,
     firedAt: simTime,
@@ -816,6 +818,36 @@ function makeBullet(tank, player, angle, simTime, options = {}) {
     rangeExpired: false,
     dead: false
   };
+}
+
+function projectileInterceptTime(shooter, target, projectileSpeed) {
+  const offsetX = target.x - shooter.x;
+  const offsetY = target.y - shooter.y;
+  const velocityX = target.vx || 0;
+  const velocityY = target.vy || 0;
+  const a = velocityX * velocityX + velocityY * velocityY - projectileSpeed * projectileSpeed;
+  const b = 2 * (offsetX * velocityX + offsetY * velocityY);
+  const c = offsetX * offsetX + offsetY * offsetY;
+  const fallback = Math.sqrt(c) / Math.max(1, projectileSpeed);
+  let time = fallback;
+
+  if (Math.abs(a) < .001) {
+    if (Math.abs(b) > .001) {
+      const candidate = -c / b;
+      if (candidate > 0) time = candidate;
+    }
+  } else {
+    const discriminant = b * b - 4 * a * c;
+    if (discriminant >= 0) {
+      const root = Math.sqrt(discriminant);
+      const first = (-b - root) / (2 * a);
+      const second = (-b + root) / (2 * a);
+      const positive = [first, second].filter((candidate) => candidate > 0 && Number.isFinite(candidate));
+      if (positive.length) time = Math.min(...positive);
+    }
+  }
+
+  return Math.max(.04, Math.min(1, Number.isFinite(time) ? time : fallback));
 }
 
 function aimAtNearbyPlayer(tank, player, tanks) {
@@ -856,7 +888,9 @@ function fire(tank, player, bullets, simTime, tanks, maze) {
   }
   if (power === 'spread') {
     for (let index = -2; index <= 2; index += 1) {
-      bullets.push(makeBullet(tank, player, tank.angle + index * .13, simTime, { speed: 218 }));
+      bullets.push(makeBullet(tank, player, tank.angle + index * .13, simTime, {
+        speed: 218 * (tank.movementScale || 1)
+      }));
     }
     consumeShotPower();
     finishShot(.42);
@@ -867,7 +901,7 @@ function fire(tank, player, bullets, simTime, tanks, maze) {
     for (let index = 0; index < burstSize; index += 1) {
       const offset = ((index / (burstSize - 1)) - .5) * .14 + randomBetween(-.012, .012);
       bullets.push(makeBullet(tank, player, tank.angle + offset, simTime, {
-        type: 'mini', radius: 1.8, speed: randomBetween(190, 300), lifetime: 2,
+        type: 'mini', radius: 1.8, speed: randomBetween(190, 300) * (tank.movementScale || 1), lifetime: 2,
         fadeDuration: .45
       }));
     }
@@ -1258,11 +1292,11 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     return { x: toX, y: toY };
   }
 
-  // Check only the next second of straight-line projectile travel. This is a
+  // Check only the next 1.1 seconds of straight-line projectile travel. This is a
   // bounded scan; it deliberately avoids path searches and multi-bounce prediction.
   function findBotBulletThreat(tank, index) {
     let closest = null;
-    const maxLookAhead = .95;
+    const maxLookAhead = 1.1;
     for (let bulletIndex = Math.max(0, bullets.length - 96); bulletIndex < bullets.length; bulletIndex += 1) {
       const bullet = bullets[bulletIndex];
       if (bullet.dead || bullet.owner === index || bullet.rangeExpired) continue;
@@ -1276,7 +1310,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       if (time < .06 || time > maxLookAhead || (closest && time >= closest.time)) continue;
 
       const separation = Math.hypot(relativeX + relativeVx * time, relativeY + relativeVy * time);
-      const radius = tank.radius + (bullet.radius || BULLET_RADIUS) + 12;
+      const radius = tank.radius + (bullet.radius || BULLET_RADIUS) + 15;
       if (separation > radius) continue;
       const travel = Math.hypot(bullet.vx, bullet.vy) * time;
       if (bullet.rangeRemaining !== null && bullet.rangeRemaining < travel + 2) continue;
@@ -1462,20 +1496,20 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     brain.dodgeCheckIn -= dt;
     if (brain.dodgeUntil <= simTime) brain.dodgePoint = null;
     if (brain.dodgeCheckIn <= 0) {
-      brain.dodgeCheckIn = randomBetween(.12, .19);
+      brain.dodgeCheckIn = randomBetween(.1, .16);
       if (!brain.dodgePoint) {
         const threat = findBotBulletThreat(tank, index);
         const point = threat && chooseBotDodgePoint(tank, threat, brain.targetPoint, buildBotBulletRiskMap(index));
         if (point) {
           brain.dodgePoint = point;
-          brain.dodgeUntil = simTime + randomBetween(.42, .68);
+          brain.dodgeUntil = simTime + randomBetween(.5, .78);
         }
       }
     }
     if (brain.thinkIn <= 0) {
       refreshBotTarget(tank, index);
       brain.thinkIn = randomBetween(.24, .46);
-      brain.angleBias = randomBetween(-.17, .17);
+      brain.angleBias = randomBetween(-.08, .08);
       if (Math.random() < .12) brain.orbitSign *= -1;
       if (brain.attackStyleIn <= 0) {
         brain.attackStyle = Math.random() < .62 ? 'orbit' : 'approach';
@@ -1522,7 +1556,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       const aim = Math.atan2(target.y - tank.y, target.x - tank.x);
       const orbitOffset = brain.attackStyle === 'orbit'
         && brain.targetKind === 'enemy'
-        ? brain.orbitSign * (targetDistance < maze.cell * .8 ? .92 : .3)
+        ? brain.orbitSign * (targetDistance < maze.cell * .8 ? .92 : .2)
         : 0;
       desiredAngle = aim + brain.angleBias + orbitOffset;
     } else {
@@ -1542,7 +1576,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (brain.fireCheckIn <= 0) {
       brain.fireCheckIn = randomBetween(.34, .52);
       if (!dodging && target && hasSight && (brain.targetKind === 'enemy' || atSafeSpot)) {
-        const leadTime = Math.max(.06, Math.min(.55, targetDistance / BULLET_SPEED));
+        const mapScale = maze.movementScale || 1;
+        const projectileSpeed = tank.power === 'rocket' ? tankMaxSpeed(tank, maze)
+          : tank.power === 'laser' ? LASER_SPEED
+            : tank.power === 'spread' ? 218 * mapScale
+              : tank.power === 'railgun' ? 245 * mapScale
+                : BULLET_SPEED * mapScale;
+        const leadTime = tank.power === 'rocket' ? .04 : projectileInterceptTime(tank, target, projectileSpeed);
         let aimX = target.x + target.vx * leadTime;
         let aimY = target.y + target.vy * leadTime;
         if (!botLineOfSight(tank, { x: aimX, y: aimY })) {
@@ -1551,7 +1591,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         }
         const aimAngle = Math.atan2(aimY - tank.y, aimX - tank.x);
         const aimError = Math.atan2(Math.sin(aimAngle - tank.angle), Math.cos(aimAngle - tank.angle));
-        if (Math.abs(aimError) < randomBetween(.16, .34) && Math.random() < .62) shoot = true;
+        if (Math.abs(aimError) < randomBetween(.1, .24) && Math.random() < .72) shoot = true;
       }
     }
     return { forward: driveForward, backward: driveBackward, left: turnLeft, right: turnRight, shoot };

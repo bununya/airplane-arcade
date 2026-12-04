@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0
+
+- Slightly slowed tanks and standard shots while keeping shots just faster than tanks across map sizes.
+- Improved bot aim with velocity-based leading and a tighter firing window.
+- Made bot dodges react sooner while keeping their projectile scan bounded.
+- Shortened the power-up spawn interval from 7–22 seconds to 6–18 seconds.
+
 ## 1.6.9
 
 - Moved the project’s release and automatic update configuration to the `bununya` GitHub account.
