@@ -3,6 +3,8 @@
 ## 1.6.9
 
 - Moved the project’s release and automatic update configuration to the `bununya` GitHub account.
+- Added lightweight projectile dodging for bots, using short look-ahead checks and nearby open lanes.
+- Prevented bot-fired ricochets from eliminating their shooter, added modest target-leading, and removed blind roaming shots.
 
 ## 1.6.8
 

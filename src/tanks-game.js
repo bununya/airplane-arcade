@@ -258,7 +258,10 @@ function makeTank(player, col, row, maze, paletteIndex = player) {
 function createBotBrain() {
   return {
     thinkIn: randomBetween(0, .3),
-    fireCheckIn: randomBetween(.15, .45),
+    fireCheckIn: randomBetween(.4, .7),
+    dodgeCheckIn: randomBetween(0, .16),
+    dodgeUntil: 0,
+    dodgePoint: null,
     angleBias: randomBetween(-.18, .18),
     targetPoint: null,
     targetKind: 'none',
@@ -267,7 +270,6 @@ function createBotBrain() {
     attackStyle: Math.random() < .48 ? 'orbit' : 'approach',
     attackStyleIn: randomBetween(1.4, 3.1),
     targetPowerup: null,
-    roamFireIn: randomBetween(.8, 1.8),
     input: { forward: false, backward: false, left: false, right: false, shoot: false }
   };
 }
@@ -1253,6 +1255,71 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     return { x: toX, y: toY };
   }
 
+  // Check only the next second of straight-line projectile travel. This is a
+  // bounded scan; it deliberately avoids path searches and multi-bounce prediction.
+  function findBotBulletThreat(tank, index) {
+    let closest = null;
+    const maxLookAhead = .95;
+    for (let bulletIndex = Math.max(0, bullets.length - 96); bulletIndex < bullets.length; bulletIndex += 1) {
+      const bullet = bullets[bulletIndex];
+      if (bullet.dead || bullet.owner === index || bullet.rangeExpired) continue;
+      const relativeX = tank.x - bullet.x;
+      const relativeY = tank.y - bullet.y;
+      const relativeVx = tank.vx - bullet.vx;
+      const relativeVy = tank.vy - bullet.vy;
+      const relativeSpeedSq = relativeVx * relativeVx + relativeVy * relativeVy;
+      if (relativeSpeedSq < 1) continue;
+      const time = -(relativeX * relativeVx + relativeY * relativeVy) / relativeSpeedSq;
+      if (time < .06 || time > maxLookAhead || (closest && time >= closest.time)) continue;
+
+      const separation = Math.hypot(relativeX + relativeVx * time, relativeY + relativeVy * time);
+      const radius = tank.radius + (bullet.radius || BULLET_RADIUS) + 12;
+      if (separation > radius) continue;
+      const travel = Math.hypot(bullet.vx, bullet.vy) * time;
+      if (bullet.rangeRemaining !== null && bullet.rangeRemaining < travel + 2) continue;
+
+      // Only react to the projectile's current segment. If it reaches a wall
+      // first, its new direction will be checked on the next short interval.
+      const wall = findWallHit(bullet, bullet.vx * time, bullet.vy * time, maze);
+      if (wall && wall.time < .985) continue;
+      closest = { bullet, time, separation, radius };
+    }
+    return closest;
+  }
+
+  function chooseBotDodgePoint(tank, threat, goal) {
+    const current = mazeCellAt(maze, tank.x, tank.y);
+    const cell = maze.grid[current.row][current.col];
+    const directions = [
+      { dc: 0, dr: -1, wall: 'top' },
+      { dc: 1, dr: 0, wall: 'right' },
+      { dc: 0, dr: 1, wall: 'bottom' },
+      { dc: -1, dr: 0, wall: 'left' }
+    ];
+    const bullet = threat.bullet;
+    const pathX = bullet.vx * threat.time;
+    const pathY = bullet.vy * threat.time;
+    const pathLengthSq = pathX * pathX + pathY * pathY;
+    let best = null;
+
+    for (const direction of directions) {
+      const col = current.col + direction.dc;
+      const row = current.row + direction.dr;
+      if (cell[direction.wall] || col < 0 || col >= maze.cols || row < 0 || row >= maze.rows) continue;
+      const point = { x: maze.left + (col + .5) * maze.cell, y: maze.top + (row + .5) * maze.cell };
+      const projection = pathLengthSq > 0
+        ? Math.max(0, Math.min(1, ((point.x - bullet.x) * pathX + (point.y - bullet.y) * pathY) / pathLengthSq))
+        : 0;
+      const clearance = Math.hypot(point.x - bullet.x - pathX * projection, point.y - bullet.y - pathY * projection);
+      const goalGain = goal
+        ? Math.hypot(tank.x - goal.x, tank.y - goal.y) - Math.hypot(point.x - goal.x, point.y - goal.y)
+        : 0;
+      const score = clearance + goalGain * .14 + Math.random() * maze.cell * .025;
+      if (!best || score > best.score) best = { ...point, score };
+    }
+    return best ? { x: best.x, y: best.y } : null;
+  }
+
   function botLineOfSight(tank, target) {
     const dx = target.x - tank.x;
     const dy = target.y - tank.y;
@@ -1301,65 +1368,24 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       : null;
   }
 
-  function botShotWouldHitSelf(tank, index, angle) {
-    const shots = tank.power === 'double'
-      ? [{ angle, side: -7 * tank.scale }, { angle, side: 7 * tank.scale }]
-      : tank.power === 'spread'
-        ? Array.from({ length: 5 }, (_, shot) => ({ angle: angle + (shot - 2) * .13, speed: 218 }))
-        : tank.power === 'railgun'
-          ? [0, 5, 10, 15, 20, 25, 30, 35].map((sample, shot) => ({
-            angle: angle + ((sample / 35) - .5) * .14,
-            speed: 190 + shot * 15,
-            radius: 1.8, lifetime: 2
-          }))
-          : [{ angle, speed: tank.power === 'laser' ? LASER_SPEED : tank.power === 'rocket' ? tankMaxSpeed(tank, maze) : BULLET_SPEED,
-            radius: tank.power === 'laser' ? 3.2 : tank.power === 'rocket' ? 7 : BULLET_RADIUS,
-            lifetime: tank.power === 'rocket' ? 6 : BULLET_LIFETIME }];
-    for (const shot of shots) {
-      let shotAngle = shot.angle;
-      if (tank.power === 'rocket') {
-        const targetPlayer = aimAtNearbyPlayer(tank, index, tanks);
-        if (targetPlayer !== null) shotAngle = rocketHeading(tank.x, tank.y, tanks[targetPlayer], maze);
-      }
-      const bullet = makeBullet(tank, index, shotAngle, simTime, shot);
-      let elapsed = 0;
-      let bounces = 0;
-      while (elapsed < Math.min(3.2, bullet.lifetime) && bounces < (tank.power === 'railgun' ? 8 : 16)) {
-        const remaining = Math.min(3.2, bullet.lifetime) - elapsed;
-        const dx = bullet.vx * remaining;
-        const dy = bullet.vy * remaining;
-        const wall = findWallHit(bullet, dx, dy, maze);
-        const travel = remaining * (wall ? wall.time : 1);
-        const tankStartTime = Math.min(.38, elapsed);
-        const tankEndTime = Math.min(.38, elapsed + travel);
-        const tankDx = tank.vx * (tankEndTime - tankStartTime);
-        const tankDy = tank.vy * (tankEndTime - tankStartTime);
-        const hit = segmentCircleHit(bullet.x - (tank.x + tank.vx * tankStartTime),
-          bullet.y - (tank.y + tank.vy * tankStartTime),
-          dx * (wall ? wall.time : 1) - tankDx, dy * (wall ? wall.time : 1) - tankDy,
-          0, 0, tank.radius + bullet.radius);
-        if (hit !== null && elapsed + travel * hit > .2) return true;
-        bullet.x += dx * (wall ? wall.time : 1);
-        bullet.y += dy * (wall ? wall.time : 1);
-        elapsed += travel;
-        if (!wall || tank.power === 'rocket') break;
-        bullet.x += wall.nx * .08;
-        bullet.y += wall.ny * .08;
-        const dot = bullet.vx * wall.nx + bullet.vy * wall.ny;
-        bullet.vx -= 2 * dot * wall.nx;
-        bullet.vy -= 2 * dot * wall.ny;
-        bounces += 1;
-      }
-    }
-    return false;
-  }
-
   function updateBot(tank, index, dt) {
     const brain = tank.bot;
     brain.thinkIn -= dt;
     brain.fireCheckIn -= dt;
     brain.attackStyleIn -= dt;
-    brain.roamFireIn -= dt;
+    brain.dodgeCheckIn -= dt;
+    if (brain.dodgeUntil <= simTime) brain.dodgePoint = null;
+    if (brain.dodgeCheckIn <= 0) {
+      brain.dodgeCheckIn = randomBetween(.12, .19);
+      if (!brain.dodgePoint) {
+        const threat = findBotBulletThreat(tank, index);
+        const point = threat && chooseBotDodgePoint(tank, threat, brain.targetPoint);
+        if (point) {
+          brain.dodgePoint = point;
+          brain.dodgeUntil = simTime + randomBetween(.42, .68);
+        }
+      }
+    }
     if (brain.thinkIn <= 0) {
       refreshBotTarget(tank, index);
       brain.thinkIn = randomBetween(.24, .46);
@@ -1384,9 +1410,11 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       goal = brain.targetPoint || goal;
       waypoint = routeWaypoint(tank.x, tank.y, goal.x, goal.y);
     }
+    const dodging = Boolean(brain.dodgePoint && brain.dodgeUntil > simTime);
+    if (dodging) waypoint = brain.dodgePoint;
     const targetDistance = target ? Math.hypot(target.x - tank.x, target.y - tank.y) : Infinity;
     const hasSight = Boolean(target && botLineOfSight(tank, target));
-    if (target && hasSight) {
+    if (target && hasSight && !dodging) {
       const aim = Math.atan2(target.y - tank.y, target.x - tank.x);
       waypoint = brain.attackStyle === 'orbit' && targetDistance < maze.cell * .95
         ? { x: tank.x + Math.cos(aim + brain.orbitSign * Math.PI / 2) * maze.cell * .72,
@@ -1400,7 +1428,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const moveY = waypoint.y - tank.y;
     const moveDistance = Math.hypot(moveX, moveY);
     let desiredAngle = Math.atan2(moveY, moveX);
-    if (target && hasSight) {
+    if (target && hasSight && !dodging) {
       const aim = Math.atan2(target.y - tank.y, target.x - tank.x);
       const orbitOffset = brain.attackStyle === 'orbit'
         ? brain.orbitSign * (targetDistance < maze.cell * .8 ? .92 : .3)
@@ -1412,22 +1440,26 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const error = Math.atan2(Math.sin(desiredAngle - tank.angle), Math.cos(desiredAngle - tank.angle));
     const turnLeft = error < -.12;
     const turnRight = error > .12;
-    const backingAway = Boolean(target && hasSight && brain.attackStyle !== 'orbit' && targetDistance < maze.cell * 1.18);
-    const driveForward = !backingAway && moveDistance > tank.radius * 1.3 && Math.abs(error) < 1.05;
-    const driveBackward = backingAway && Math.abs(error) < 1.2;
+    const backingAway = Boolean(!dodging && target && hasSight && brain.attackStyle !== 'orbit' && targetDistance < maze.cell * 1.18);
+    const driveForward = dodging
+      ? moveDistance > tank.radius * .7 && Math.abs(error) < 1.25
+      : !backingAway && moveDistance > tank.radius * 1.3 && Math.abs(error) < 1.05;
+    const driveBackward = !dodging && backingAway && Math.abs(error) < 1.2;
 
     let shoot = false;
     if (brain.fireCheckIn <= 0) {
-      brain.fireCheckIn = randomBetween(.24, .42);
+      brain.fireCheckIn = randomBetween(.34, .52);
       if (target && hasSight) {
-        const aimAngle = Math.atan2(target.y - tank.y, target.x - tank.x);
+        const leadTime = Math.max(.06, Math.min(.55, targetDistance / BULLET_SPEED));
+        let aimX = target.x + target.vx * leadTime;
+        let aimY = target.y + target.vy * leadTime;
+        if (!botLineOfSight(tank, { x: aimX, y: aimY })) {
+          aimX = target.x;
+          aimY = target.y;
+        }
+        const aimAngle = Math.atan2(aimY - tank.y, aimX - tank.x);
         const aimError = Math.atan2(Math.sin(aimAngle - tank.angle), Math.cos(aimAngle - tank.angle));
-        if (Math.abs(aimError) < randomBetween(.18, .43) && Math.random() < .68
-          && !botShotWouldHitSelf(tank, index, tank.angle)) shoot = true;
-      }
-      if (!shoot && brain.roamFireIn <= 0) {
-        brain.roamFireIn = randomBetween(1.4, 2.6);
-        if (!botShotWouldHitSelf(tank, index, tank.angle) && Math.random() < .45) shoot = true;
+        if (Math.abs(aimError) < randomBetween(.16, .34) && Math.random() < .62) shoot = true;
       }
     }
     return { forward: driveForward, backward: driveBackward, left: turnLeft, right: turnRight, shoot };
@@ -1450,8 +1482,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function hitTank(bullet, dx, dy) {
     let best = null;
     for (let index = 0; index < tanks.length; index += 1) {
-      if (index === bullet.owner && bullet.age < .2) continue;
       const tank = tanks[index];
+      // Ricochets can return long after launch; don't let bot-owned shots
+      // eliminate their own bot, even when a prediction misses a bounce.
+      if (index === bullet.owner && (bullet.age < .2 || tank.isBot)) continue;
       if (tank.exploding) continue;
       const radius = tank.radius + (bullet.radius || BULLET_RADIUS);
       const time = segmentCircleHit(bullet.x, bullet.y, dx, dy, tank.x, tank.y, radius);
