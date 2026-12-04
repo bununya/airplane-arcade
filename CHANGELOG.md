@@ -1,0 +1,13 @@
+# Changelog
+
+## 1.6.8
+
+- Added stable GitHub Release checks, background downloads, and install-on-exit updates for the Windows installer.
+- Changed the Windows release to an installable setup package so it can update itself.
+- Added a GitHub Actions workflow to build and publish tagged releases.
+- Removed incoming-bullet dodging from bots to reduce game load; bots still seek power-ups, aim, and avoid their own ricochets.
+
+## 1.6.7
+
+- Removed incoming-bullet dodging from bots.
+- Matched movement speed to maze tile size across map choices.

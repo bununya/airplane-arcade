@@ -1,0 +1,118 @@
+const { app, BrowserWindow, ipcMain } = require('electron');
+const { autoUpdater } = require('electron-updater');
+const fs = require('node:fs');
+const path = require('node:path');
+
+function logRuntimeEvent(name, details = {}) {
+  try {
+    const logPath = path.join(app.getPath('userData'), 'airplane-runtime.log');
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    fs.appendFileSync(logPath, `${new Date().toISOString()} ${name} ${JSON.stringify(details)}\n`);
+  } catch {}
+}
+
+function setupAutoUpdates() {
+  // The portable build cannot replace its running executable. Updates are enabled
+  // for packaged Windows installs made with the NSIS installer.
+  if (!app.isPackaged || process.platform !== 'win32') return;
+
+  const logUpdater = (level, ...items) => {
+    const message = items.map((item) => item instanceof Error ? item.stack || item.message : String(item)).join(' ');
+    logRuntimeEvent('updater-' + level, { message });
+  };
+  autoUpdater.logger = {
+    info: (...items) => logUpdater('info', ...items),
+    warn: (...items) => logUpdater('warning', ...items),
+    error: (...items) => logUpdater('error', ...items),
+    debug: (...items) => logUpdater('debug', ...items)
+  };
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowPrerelease = false;
+
+  autoUpdater.on('update-available', (info) => {
+    logRuntimeEvent('update-available', { version: info.version });
+  });
+  autoUpdater.on('update-not-available', (info) => {
+    logRuntimeEvent('update-not-available', { version: info.version });
+  });
+  autoUpdater.on('update-downloaded', (info) => {
+    logRuntimeEvent('update-downloaded', { version: info.version });
+  });
+  autoUpdater.on('error', (error) => {
+    logRuntimeEvent('updater-error', { message: error?.stack || error?.message || String(error) });
+  });
+
+  const checkForUpdates = () => {
+    autoUpdater.checkForUpdatesAndNotify().catch((error) => {
+      logRuntimeEvent('updater-check-error', { message: error?.stack || error?.message || String(error) });
+    });
+  };
+  setTimeout(checkForUpdates, 5000).unref();
+  setInterval(checkForUpdates, 4 * 60 * 60 * 1000).unref();
+}
+
+function createWindow() {
+  const window = new BrowserWindow({
+    width: 1440,
+    height: 960,
+    minWidth: 980,
+    minHeight: 700,
+    title: 'Airplane',
+    backgroundColor: '#212121',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'airplane.ico' : 'airplane.png'),
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      preload: path.join(__dirname, 'preload.js')
+    }
+  });
+
+  let recoveryUsed = false;
+  let unresponsiveTimer = null;
+  const recoverRenderer = (reason, details = {}) => {
+    logRuntimeEvent('renderer-recovery', { reason, ...details });
+    if (recoveryUsed || window.isDestroyed() || window.webContents.isDestroyed()) return;
+    recoveryUsed = true;
+    setTimeout(() => {
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.reload();
+    }, 800);
+  };
+  window.webContents.on('render-process-gone', (_event, details) => {
+    recoverRenderer('render-process-gone', details);
+  });
+  window.webContents.on('unresponsive', () => {
+    logRuntimeEvent('renderer-unresponsive');
+    clearTimeout(unresponsiveTimer);
+    unresponsiveTimer = setTimeout(() => recoverRenderer('unresponsive-timeout'), 12000);
+  });
+  window.webContents.on('responsive', () => {
+    clearTimeout(unresponsiveTimer);
+    unresponsiveTimer = null;
+  });
+
+  window.loadFile(path.join(__dirname, 'src', 'index.html'));
+}
+
+ipcMain.on('airplane:set-fullscreen', (event, enabled) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (window && !window.isDestroyed()) window.setFullScreen(Boolean(enabled));
+});
+
+app.on('child-process-gone', (_event, details) => {
+  logRuntimeEvent('child-process-gone', details);
+});
+
+app.whenReady().then(() => {
+  createWindow();
+  setupAutoUpdates();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

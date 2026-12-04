@@ -1,0 +1,59 @@
+{
+  "name": "airplane-arcade",
+  "version": "1.6.8",
+  "description": "A local multiplayer arcade with Timebomb and tank maze battles.",
+  "main": "main.js",
+  "author": "Airplane",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ykjudah/airplane-arcade.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:win:installer": "electron-builder --win nsis --x64",
+    "dist:win:portable": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.airplane.arcade",
+    "productName": "Airplane",
+    "compression": "normal",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "assets/**/*",
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/airplane.ico",
+      "target": ["nsis"],
+      "artifactName": "Airplane-${version}-Windows-x64-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Airplane"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "ykjudah",
+      "repo": "airplane-arcade",
+      "releaseType": "release"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

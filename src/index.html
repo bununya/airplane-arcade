@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#212121">
+  <title>Airplane</title>
+  <link rel="icon" href="../assets/airplane.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <section id="setupScreen" class="setup-screen">
+    <header class="setup-bar">
+      <div class="brand">
+        <img src="../assets/airplane.png" alt="">
+        <span>AIRPLANE</span>
+      </div>
+      <nav id="gameModeMenu" class="game-mode-tabs" aria-label="Choose a game">
+        <button type="button" class="game-mode-tab selected" data-game="timebomb" aria-pressed="true">TIMEBOMB</button>
+        <button type="button" class="game-mode-tab" data-game="tanks" aria-pressed="false">TANKS</button>
+      </nav>
+      <button id="soundSetup" class="sound-button" type="button" aria-label="Mute sound">♫</button>
+    </header>
+
+    <main class="setup-main">
+      <div class="setup-preview">
+        <div id="setupCanvasSlot" class="setup-canvas-slot"><canvas id="gameCanvas" width="1000" height="1000" aria-label="Square top-down arena"></canvas></div>
+        <div id="tanksSetupPreview" class="game-preview tanks-setup-preview is-hidden">
+          <canvas id="tanksPreviewCanvas" width="1200" height="600" aria-label="Gray checkerboard maze with tanks"></canvas>
+        </div>
+      </div>
+
+      <section class="setup-panel" aria-label="Match settings">
+        <div id="mapSetting" class="setting-block map-setting">
+          <span class="setting-title">MAP</span>
+          <div class="map-options">
+            <button class="map-card selected" type="button" data-map="flats" aria-pressed="true">
+              <span class="map-glyph flats-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <span class="map-name">FLATS</span><span class="map-check">✓</span>
+            </button>
+            <button class="map-card" type="button" data-map="ice" aria-pressed="false">
+              <span class="map-glyph ice-glyph" aria-hidden="true">
+                <i class="ice-wall top-left"></i><i class="ice-wall top-right"></i><i class="ice-wall bottom-left"></i><i class="ice-wall bottom-right"></i>
+                <i class="ice-platform north"></i><i class="ice-platform west"></i><i class="ice-platform center"></i><i class="ice-platform east"></i><i class="ice-platform south"></i>
+              </span>
+              <span class="map-name">ICE</span><span class="map-check">✓</span>
+            </button>
+            <button class="map-card" type="button" data-map="lava" aria-pressed="false">
+              <span class="map-glyph lava-glyph" aria-hidden="true"></span>
+              <span class="map-name">LAVA</span><span class="map-check">✓</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="timebombSettings">
+          <div class="setting-block slider-setting">
+            <div class="setting-row"><label for="timerSetting">BOMB TIMER</label><span><b id="timerSettingValue">10</b> SEC</span></div>
+            <input id="timerSetting" type="range" min="5" max="30" step="1" value="10" aria-label="Bomb timer seconds">
+            <div class="range-ends"><span>5</span><span>30</span></div>
+          </div>
+          <div class="setting-block slider-setting">
+            <div class="setting-row"><label for="roundSetting">WINS TO TAKE MATCH</label><span><b id="roundSettingValue">5</b></span></div>
+            <input id="roundSetting" type="range" min="1" max="9" step="2" value="5" aria-label="Wins to take the match">
+            <div class="range-ends"><span>1</span><span>9</span></div>
+          </div>
+        </div>
+
+        <div id="tanksSettings" class="setting-block tanks-size-setting is-hidden">
+          <div class="tanks-player-setting">
+            <span class="setting-title">PLAYERS</span>
+            <div id="tanksPlayerOptions" class="tanks-player-options" role="group" aria-label="Choose player count">
+              <button class="tanks-size-button" type="button" data-count="1" aria-pressed="false">1 PLAYER</button>
+              <button class="tanks-size-button selected" type="button" data-count="2" aria-pressed="true">2 PLAYERS</button>
+              <button class="tanks-size-button" type="button" data-count="3" aria-pressed="false">3 PLAYERS</button>
+            </div>
+          </div>
+          <div class="tanks-bot-setting">
+            <div class="tanks-bot-heading">
+              <span class="setting-title">BOT PLAYERS</span>
+              <button id="tanksAddBots" class="tanks-bot-add-button" type="button" aria-expanded="false">+ ADD BOTS</button>
+            </div>
+            <div id="tanksBotOptions" class="tanks-bot-options is-hidden" role="group" aria-label="Choose bot count">
+              <button class="tanks-size-button selected" type="button" data-bots="0" aria-pressed="true">NONE</button>
+              <button class="tanks-size-button" type="button" data-bots="1" aria-pressed="false">1</button>
+              <button class="tanks-size-button" type="button" data-bots="2" aria-pressed="false">2</button>
+              <button class="tanks-size-button" type="button" data-bots="3" aria-pressed="false">3</button>
+              <button class="tanks-size-button" type="button" data-bots="4" aria-pressed="false">4</button>
+            </div>
+          </div>
+          <div class="tanks-control-list" role="group" aria-label="Choose each player's controls">
+            <div class="tanks-control-row"><span>PLAYER 1</span><div class="tanks-color-picker"><i class="tanks-color-chip" data-color-chip="0"></i><select class="tanks-color-select" data-player-color="0" aria-label="Player 1 color"></select></div><select class="tanks-control-select" data-player-control="0" aria-label="Player 1 controls"><option value="wasd" selected>WASD + SPACE</option><option value="yghj">YGHJ + N</option><option value="arrows">ARROWS + SHIFT / ENTER</option><option value="mouse">MOUSE + CLICK</option></select></div>
+            <div class="tanks-control-row"><span>PLAYER 2</span><div class="tanks-color-picker"><i class="tanks-color-chip" data-color-chip="1"></i><select class="tanks-color-select" data-player-color="1" aria-label="Player 2 color"></select></div><select class="tanks-control-select" data-player-control="1" aria-label="Player 2 controls"><option value="wasd">WASD + SPACE</option><option value="yghj" selected>YGHJ + N</option><option value="arrows">ARROWS + SHIFT / ENTER</option><option value="mouse">MOUSE + CLICK</option></select></div>
+            <div class="tanks-control-row is-hidden" data-third-player><span>PLAYER 3</span><div class="tanks-color-picker"><i class="tanks-color-chip" data-color-chip="2"></i><select class="tanks-color-select" data-player-color="2" aria-label="Player 3 color"></select></div><select class="tanks-control-select" data-player-control="2" aria-label="Player 3 controls"><option value="wasd">WASD + SPACE</option><option value="yghj">YGHJ + N</option><option value="arrows" selected>ARROWS + SHIFT / ENTER</option><option value="mouse">MOUSE + CLICK</option></select></div>
+            <span id="tanksMouseHint" class="tanks-mouse-hint is-hidden">Move toward cursor · click to fire</span>
+          </div>
+          <span class="setting-title">MAP SIZE</span>
+          <div id="tanksSizeOptions" class="tanks-size-options" role="group" aria-label="Choose maze size">
+            <button class="tanks-size-button" type="button" data-size="tiny" aria-pressed="false">TINY<span>8 × 4</span></button>
+            <button class="tanks-size-button" type="button" data-size="compact" aria-pressed="false">COMPACT<span>10 × 6</span></button>
+            <button class="tanks-size-button selected" type="button" data-size="classic" aria-pressed="true">CLASSIC<span>12 × 6</span></button>
+            <button class="tanks-size-button" type="button" data-size="large" aria-pressed="false">LARGE<span>16 × 8</span></button>
+            <button class="tanks-size-button" type="button" data-size="huge" aria-pressed="false">HUGE<span>20 × 10</span></button>
+          </div>
+        </div>
+
+        <button id="startButton" class="play-button" type="button">PLAY <span>↗</span></button>
+      </section>
+    </main>
+  </section>
+
+  <main id="gameScreen" class="game-screen is-hidden" aria-label="Timebomb">
+    <header class="game-hud">
+      <div class="game-player red-player"><span class="player-token">1</span><span class="player-score" id="score1">0</span><span id="holder1" class="holder-label">BOMB</span></div>
+      <div class="game-clock"><strong id="timerReadout">10<span>.0</span></strong><span id="roundReadout">ROUND 1</span></div>
+      <div class="game-player blue-player"><span id="holder2" class="holder-label">BOMB</span><span class="player-score" id="score2">0</span><span class="player-token">2</span></div>
+      <button id="soundGame" class="sound-button game-sound" type="button" aria-label="Mute sound">♫</button>
+    </header>
+    <section class="game-stage"><div id="gameArena" class="game-arena"><div id="roundCountdown" class="round-countdown"></div><div id="roundResult" class="round-result"></div></div></section>
+    <section id="gameModal" class="game-modal is-hidden" aria-live="polite">
+      <div class="modal-card"><strong id="modalTitle">PAUSED</strong><span id="modalText"></span><button id="modalPrimary" class="play-button" type="button">RESUME <span>↗</span></button><button id="modalSecondary" class="modal-secondary" type="button">SETTINGS</button></div>
+    </section>
+  </main>
+
+  <main id="otherGameScreen" class="other-game-screen is-hidden" aria-label="Tanks game">
+    <header class="other-game-bar">
+      <button id="otherBack" class="other-nav-button" type="button">← SETTINGS</button>
+      <div class="other-game-title"><span id="otherGameTitle">TANKS</span></div>
+      <button id="otherRestart" class="other-nav-button" type="button">RESTART</button>
+    </header>
+    <section id="otherGameMount" class="other-game-mount"></section>
+  </main>
+  <script src="game.js"></script>
+  <script type="module" src="local-games.js"></script>
+</body>
+</html>
