@@ -30,13 +30,22 @@ button { color: inherit; }
 .sound-button { width: 42px; height: 42px; border: 1px solid var(--line); border-radius: 8px; background: #292929; color: #c9c9c9; cursor: pointer; font-size: 19px; }
 .sound-button:hover { background: #383838; border-color: #5b5b5b; color: #fff; }
 .sound-button.muted { opacity: .45; }
-.setup-bar .sound-button { margin-left: auto; }
+.setup-bar .settings-nav-button { margin-left: auto; }
+.setup-bar .sound-button { margin-left: 0; }
+.settings-nav-button { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: #292929; color: #c8c8c8; cursor: pointer; font-size: 19px; }
+.settings-nav-button:hover { background: #383838; border-color: #5b5b5b; color: #fff; }
+.setup-screen.settings-open .game-mode-tabs, .setup-screen.settings-open #soundSetup, .setup-screen.settings-open #settingsNav { visibility: hidden; }
 
 .setup-main { width: min(1500px, 94vw); height: min(84vh, 860px); margin: auto; display: grid; grid-template-columns: minmax(0, 1fr) 390px; align-items: center; gap: clamp(24px, 5vw, 76px); }
 .setup-preview { min-width: 0; display: grid; place-items: center; }
 .setup-canvas-slot, .game-preview { width: min(100%, 78vh); aspect-ratio: 1; overflow: hidden; border: 1px solid #454545; border-radius: 12px; background: #242424; box-shadow: 0 24px 80px #0005; }
 #gameCanvas { display: block; width: 100%; height: 100%; }
 .setup-panel { width: 100%; padding: 26px 27px 27px; border: 1px solid var(--line); border-radius: 12px; background: rgba(43,43,43,.96); box-shadow: 0 18px 55px #0004; }
+.survival-summary { display: grid; gap: 8px; margin: 0 0 20px; padding: 16px; border: 1px solid #454545; border-radius: 8px; background: linear-gradient(135deg,#313131,#292929); }
+.survival-summary .setting-title { margin: 0; }
+.survival-summary strong { color: #f1f1f1; font: 650 19px var(--display); }
+.survival-summary > span:not(.setting-title) { color: #a9a9a9; font-size: 12px; line-height: 1.5; }
+.survival-summary > b { width: fit-content; margin-top: 4px; padding: 7px 9px; border: 1px solid #444; border-radius: 5px; color: #d8d8d8; background: #242424; font: 700 9px var(--mono); letter-spacing: .3px; }
 .setting-block + .setting-block { margin-top: 25px; }
 .setting-title { display: block; margin-bottom: 12px; color: #b3b3b3; font: 700 10px var(--mono); letter-spacing: .9px; }
 .map-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -78,6 +87,32 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .play-button span { font: 22px var(--sans); }
 .play-button:hover { background: #fff; transform: translateY(-1px); }
 .setting-row + .play-button { margin-top: 27px; }
+
+.settings-screen { width: min(1500px,94vw); height: 100%; margin: 0 auto; display: grid; place-items: center; padding: 32px 0; }
+.settings-card { width: min(610px,100%); padding: 27px; border: 1px solid var(--line); border-radius: 12px; background: rgba(43,43,43,.96); box-shadow: 0 18px 55px #0004; }
+.settings-heading, .update-title-row, .update-status-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.settings-heading { margin-bottom: 28px; }
+.settings-heading .setting-title, .update-title-row .setting-title { margin: 0 0 6px; }
+.settings-heading h1, .update-title-row h2 { margin: 0; color: #f0f0f0; font: 650 24px var(--display); }
+.settings-back-button { height: 35px; padding: 0 11px; border: 1px solid #484848; border-radius: 6px; background: #303030; color: #c9c9c9; cursor: pointer; font: 700 9px var(--mono); }
+.settings-back-button:hover { border-color: #777; color: #fff; }
+.update-section { padding: 20px; border: 1px solid #414141; border-radius: 9px; background: #252525; }
+.update-title-row { margin-bottom: 22px; }
+.update-title-row h2 { font-size: 18px; }
+.version-pill { padding: 7px 9px; border: 1px solid #404040; border-radius: 6px; background: #303030; color: #969696; font: 700 8px var(--mono); letter-spacing: .4px; }
+.version-pill b { padding-left: 4px; color: #e6e6e6; font-size: 10px; }
+.update-status-row { min-height: 24px; margin-bottom: 8px; }
+.update-status { color: #e2e2e2; font: 600 13px var(--display); }
+.update-percent { color: #bdbdbd; font: 700 11px var(--mono); }
+.update-progress-wrap { margin: 7px 0 15px; }
+.update-progress-track { height: 7px; overflow: hidden; border-radius: 8px; background: #414141; }
+.update-progress-bar { display: block; width: 0; height: 100%; border-radius: inherit; background: #d6d6d6; transition: width .25s ease; }
+.update-progress-detail { margin-top: 7px; color: #939393; font: 10px var(--mono); }
+.update-message { min-height: 36px; margin: 0; color: #9d9d9d; font-size: 12px; line-height: 1.55; }
+.update-action { width: 100%; height: 44px; margin-top: 18px; border: 0; border-radius: 7px; background: #e5e5e5; color: #1e1e1e; cursor: pointer; font: 750 11px var(--mono); letter-spacing: .35px; transition: background .15s,transform .15s; }
+.update-action:hover:not(:disabled) { background: #fff; transform: translateY(-1px); }
+.update-action:disabled { cursor: default; opacity: .55; }
+.settings-footer { margin-top: 18px; color: #777; text-align: center; font-size: 11px; }
 
 .tanks-setup-preview { width: min(100%,78vh); aspect-ratio: 1; }
 #tanksPreviewCanvas { display: block; width: 100%; height: 100%; }
@@ -157,6 +192,9 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .tanks-scores { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .tanks-player { min-width: 92px; height: 40px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 7px; border: 2px solid var(--team-color,#555); border-radius: 7px; background: var(--team-dark,#292929); }
 .tanks-player-icon { display: block; width: 38px; height: 26px; flex: 0 0 auto; filter: drop-shadow(0 1px 2px #0008); }
+.tanks-team-icons { display: flex; align-items: center; gap: 0; }
+.tanks-team-icon { width: 24px; height: 18px; margin-right: -5px; }
+.tanks-survival-score { min-width: 128px; gap: 8px; padding: 0 10px; }
 .tanks-player-name { color: #ffffffb8; font: 700 8px var(--mono); letter-spacing: .2px; }
 .tanks-player-score { color: #f5f5f5; font: 700 20px/1 var(--display); }
 .tanks-match-status { color: #8e8e8e; text-align: center; font: 700 8px var(--mono); letter-spacing: .8px; }
@@ -182,6 +220,10 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
   .game-mode-tabs { gap: 1px; padding: 3px; }
   .game-mode-tab { min-width: 0; height: 32px; padding: 0 8px; font-size: 8px; }
   .setup-panel { padding: 18px; }
+  .settings-screen { padding: 20px 0; }
+  .settings-card { padding: 19px; }
+  .update-section { padding: 16px; }
+  .settings-heading { margin-bottom: 20px; }
   .setup-panel .setting-block + .setting-block { margin-top: 15px; }
   .map-card { height: 76px; }
   .map-glyph { width: 70px; height: 56px; }

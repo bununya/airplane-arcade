@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.0
+
+- Added a Settings screen with the installed version, live update download progress, manual update checks, and a Restart and install button.
+- Added co-op Survival waves with shared bot teams, teammate returns between waves, and saved high scores by team size.
+- Changed FFA maze layouts after every eight round wins without resetting scores.
+- Let tanks queue pickups; consecutive Double pickups combine into 24 shots, and shields block one shot without timing out.
+- Added distinct tank cannons for weapon pickups, tank-color lasers, and shield, laser, shotgun, and railgun elimination effects.
+- Made bot decisions and aiming quicker, increased their firing frequency, and added occasional three-shot fan attacks.
+- Improved moving-target collision checks so dodging tanks still collide reliably with bullets and lasers.
+- Widened the railgun spread slightly.
+
 ## 1.7.0
 
 - Slightly slowed tanks and standard shots while keeping shots just faster than tanks across map sizes.

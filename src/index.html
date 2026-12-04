@@ -18,11 +18,13 @@
       <nav id="gameModeMenu" class="game-mode-tabs" aria-label="Choose a game">
         <button type="button" class="game-mode-tab selected" data-game="timebomb" aria-pressed="true">TIMEBOMB</button>
         <button type="button" class="game-mode-tab" data-game="tanks" aria-pressed="false">TANKS</button>
+        <button type="button" class="game-mode-tab" data-game="survival" aria-pressed="false">SURVIVAL</button>
       </nav>
+      <button id="settingsNav" class="settings-nav-button" type="button" aria-label="Open settings" title="Settings"><span aria-hidden="true">⚙</span></button>
       <button id="soundSetup" class="sound-button" type="button" aria-label="Mute sound">♫</button>
     </header>
 
-    <main class="setup-main">
+    <main id="setupMain" class="setup-main">
       <div class="setup-preview">
         <div id="setupCanvasSlot" class="setup-canvas-slot"><canvas id="gameCanvas" width="1000" height="1000" aria-label="Square top-down arena"></canvas></div>
         <div id="tanksSetupPreview" class="game-preview tanks-setup-preview is-hidden">
@@ -31,6 +33,7 @@
       </div>
 
       <section class="setup-panel" aria-label="Match settings">
+        <div id="survivalSummary" class="survival-summary is-hidden"><span class="setting-title">SURVIVAL</span><strong>Last as long as you can</strong><span id="survivalRules">Enemy teams grow each round. Keep the team alive to advance.</span><b id="survivalRecord">BEST · WAVE 0</b></div>
         <div id="mapSetting" class="setting-block map-setting">
           <span class="setting-title">MAP</span>
           <div class="map-options">
@@ -66,7 +69,7 @@
         </div>
 
         <div id="tanksSettings" class="setting-block tanks-size-setting is-hidden">
-          <div class="tanks-player-setting">
+          <div id="tanksPlayerSetting" class="tanks-player-setting">
             <span class="setting-title">PLAYERS</span>
             <div id="tanksPlayerOptions" class="tanks-player-options" role="group" aria-label="Choose player count">
               <button class="tanks-size-button" type="button" data-count="1" aria-pressed="false">1 PLAYER</button>
@@ -74,7 +77,7 @@
               <button class="tanks-size-button" type="button" data-count="3" aria-pressed="false">3 PLAYERS</button>
             </div>
           </div>
-          <div class="tanks-bot-setting">
+          <div id="tanksBotSetting" class="tanks-bot-setting">
             <div class="tanks-bot-heading">
               <span class="setting-title">BOT PLAYERS</span>
               <button id="tanksAddBots" class="tanks-bot-add-button" type="button" aria-expanded="false">+ ADD BOTS</button>
@@ -104,6 +107,20 @@
         </div>
 
         <button id="startButton" class="play-button" type="button">PLAY <span>↗</span></button>
+      </section>
+    </main>
+
+    <main id="settingsScreen" class="settings-screen is-hidden" aria-label="Settings and updates">
+      <section class="settings-card">
+        <div class="settings-heading"><div><span class="setting-title">AIRPLANE</span><h1>Settings</h1></div><button id="settingsBack" class="settings-back-button" type="button">← BACK</button></div>
+        <section class="update-section" aria-labelledby="updateHeading">
+          <div class="update-title-row"><div><span class="setting-title">APP</span><h2 id="updateHeading">Updates</h2></div><span class="version-pill">VERSION <b id="currentVersion">—</b></span></div>
+          <div class="update-status-row"><span id="updateStatus" class="update-status">Checking update status</span><span id="updatePercent" class="update-percent"></span></div>
+          <div id="updateProgressWrap" class="update-progress-wrap is-hidden"><div class="update-progress-track" role="progressbar" aria-label="Update download progress" aria-valuemin="0" aria-valuemax="100"><span id="updateProgressBar" class="update-progress-bar"></span></div><div id="updateProgressDetail" class="update-progress-detail"></div></div>
+          <p id="updateMessage" class="update-message">Airplane checks for stable updates automatically.</p>
+          <button id="updateAction" class="update-action" type="button">Check for updates</button>
+        </section>
+        <div class="settings-footer">More settings will appear here later.</div>
       </section>
     </main>
   </section>

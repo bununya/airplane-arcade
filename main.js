@@ -3,12 +3,36 @@ const { autoUpdater } = require('electron-updater');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const updatesSupported = app.isPackaged && process.platform === 'win32';
+let updateState = {
+  supported: updatesSupported,
+  status: updatesSupported ? 'waiting' : 'unsupported',
+  currentVersion: app.getVersion(),
+  version: null,
+  percent: 0,
+  transferred: 0,
+  total: 0,
+  bytesPerSecond: 0,
+  errorMessage: ''
+};
+
 function logRuntimeEvent(name, details = {}) {
   try {
     const logPath = path.join(app.getPath('userData'), 'airplane-runtime.log');
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
     fs.appendFileSync(logPath, `${new Date().toISOString()} ${name} ${JSON.stringify(details)}\n`);
   } catch {}
+}
+
+function publishUpdateState(changes = {}) {
+  updateState = { ...updateState, ...changes, currentVersion: app.getVersion() };
+  const state = { ...updateState };
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+      window.webContents.send('airplane:update-state', state);
+    }
+  }
+  return state;
 }
 
 function setupAutoUpdates() {
@@ -27,30 +51,69 @@ function setupAutoUpdates() {
     debug: (...items) => logUpdater('debug', ...items)
   };
   autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.allowPrerelease = false;
 
+  autoUpdater.on('checking-for-update', () => {
+    publishUpdateState({ status: 'checking', errorMessage: '' });
+  });
   autoUpdater.on('update-available', (info) => {
+    publishUpdateState({ status: 'downloading', version: info.version, percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 });
     logRuntimeEvent('update-available', { version: info.version });
   });
   autoUpdater.on('update-not-available', (info) => {
+    publishUpdateState({ status: 'up-to-date', version: info.version || null, percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 });
     logRuntimeEvent('update-not-available', { version: info.version });
   });
+  autoUpdater.on('download-progress', (progress) => {
+    publishUpdateState({
+      status: 'downloading',
+      percent: Math.max(0, Math.min(100, progress.percent || 0)),
+      transferred: progress.transferred || 0,
+      total: progress.total || 0,
+      bytesPerSecond: progress.bytesPerSecond || 0
+    });
+  });
   autoUpdater.on('update-downloaded', (info) => {
+    publishUpdateState({ status: 'ready', version: info.version, percent: 100, errorMessage: '' });
     logRuntimeEvent('update-downloaded', { version: info.version });
   });
   autoUpdater.on('error', (error) => {
+    publishUpdateState({ status: 'error', errorMessage: error?.message || String(error) });
     logRuntimeEvent('updater-error', { message: error?.stack || error?.message || String(error) });
   });
 
   const checkForUpdates = () => {
-    autoUpdater.checkForUpdatesAndNotify().catch((error) => {
+    if (['checking', 'downloading', 'ready', 'installing'].includes(updateState.status)) return;
+    publishUpdateState({ status: 'checking', errorMessage: '' });
+    autoUpdater.checkForUpdates().catch((error) => {
+      publishUpdateState({ status: 'error', errorMessage: error?.message || String(error) });
       logRuntimeEvent('updater-check-error', { message: error?.stack || error?.message || String(error) });
     });
   };
   setTimeout(checkForUpdates, 5000).unref();
   setInterval(checkForUpdates, 4 * 60 * 60 * 1000).unref();
 }
+
+ipcMain.handle('airplane:get-update-state', () => ({ ...updateState, currentVersion: app.getVersion() }));
+ipcMain.handle('airplane:check-for-updates', async () => {
+  if (!updatesSupported) return { ...updateState, currentVersion: app.getVersion() };
+  if (['checking', 'downloading', 'ready', 'installing'].includes(updateState.status)) return { ...updateState };
+  publishUpdateState({ status: 'checking', errorMessage: '' });
+  try {
+    await autoUpdater.checkForUpdates();
+  } catch (error) {
+    publishUpdateState({ status: 'error', errorMessage: error?.message || String(error) });
+    logRuntimeEvent('updater-check-error', { message: error?.stack || error?.message || String(error) });
+  }
+  return { ...updateState };
+});
+ipcMain.handle('airplane:install-update', () => {
+  if (!updatesSupported || updateState.status !== 'ready') return { ...updateState };
+  publishUpdateState({ status: 'installing' });
+  autoUpdater.quitAndInstall(false, true);
+  return { ...updateState };
+});
 
 function createWindow() {
   const window = new BrowserWindow({

@@ -1,7 +1,7 @@
 import { startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, PALETTES } from './tanks-game.js';
 
 const $ = (id) => document.getElementById(id);
-const modeNames = { timebomb: 'TIMEBOMB', tanks: 'TANKS' };
+const modeNames = { timebomb: 'TIMEBOMB', tanks: 'TANKS', survival: 'SURVIVAL' };
 let selectedGame = 'timebomb';
 let selectedTanksSize = 'classic';
 let selectedTanksPlayerCount = 2;
@@ -13,7 +13,22 @@ let activeMode = null;
 let activeGame = null;
 
 function drawTanksSetupPreview() {
-  drawTanksPreview($('tanksPreviewCanvas'), selectedTanksSize, selectedTanksPlayerCount, selectedBotCount, selectedTankColors);
+  const survival = selectedGame === 'survival';
+  drawTanksPreview($('tanksPreviewCanvas'), selectedTanksSize, selectedTanksPlayerCount,
+    survival ? selectedTanksPlayerCount : selectedBotCount, selectedTankColors, { survival });
+}
+
+const SURVIVAL_RECORDS_KEY = 'airplane.tanks.survival.highscores.v1';
+function readSurvivalRecords() {
+  try { return JSON.parse(localStorage.getItem(SURVIVAL_RECORDS_KEY) || '{}'); }
+  catch { return {}; }
+}
+
+function refreshSurvivalRecord() {
+  if (!$('survivalRecord')) return;
+  const record = readSurvivalRecords()[String(selectedTanksPlayerCount)] || { wave: 0, kills: 0 };
+  $('survivalRecord').textContent = `BEST · WAVE ${Number(record.wave) || 0} · ${Number(record.kills) || 0} BOTS`;
+  $('survivalRules').textContent = `Wave 1: ${selectedTanksPlayerCount} vs ${selectedTanksPlayerCount} · Wave 2: ${selectedTanksPlayerCount} vs ${selectedTanksPlayerCount * 2} · Wave 3: ${selectedTanksPlayerCount} vs ${selectedTanksPlayerCount * 3}. A fallen teammate returns when the next wave starts; the run ends only when everyone is down.`;
 }
 
 function selectGame(id) {
@@ -25,16 +40,22 @@ function selectGame(id) {
     button.classList.toggle('selected', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
-  $('setupCanvasSlot').classList.toggle('is-hidden', id !== 'timebomb');
-  $('tanksSetupPreview').classList.toggle('is-hidden', id !== 'tanks');
+  const tanksMode = id === 'tanks' || id === 'survival';
+  $('setupCanvasSlot').classList.toggle('is-hidden', tanksMode);
+  $('tanksSetupPreview').classList.toggle('is-hidden', !tanksMode);
   $('timebombSettings').classList.toggle('is-hidden', id !== 'timebomb');
   $('mapSetting').classList.toggle('is-hidden', id !== 'timebomb');
-  $('tanksSettings').classList.toggle('is-hidden', id !== 'tanks');
-  if (id === 'tanks') drawTanksSetupPreview();
+  $('tanksSettings').classList.toggle('is-hidden', !tanksMode);
+  $('survivalSummary').classList.toggle('is-hidden', id !== 'survival');
+  $('tanksBotSetting').classList.toggle('is-hidden', id === 'survival');
+  $('startButton').innerHTML = id === 'survival' ? 'PLAY SURVIVAL <span>↗</span>' : 'PLAY <span>↗</span>';
+  if (tanksMode) drawTanksSetupPreview();
+  refreshMapSizeLabels();
+  refreshSurvivalRecord();
 }
 
 function refreshMapSizeLabels() {
-  const totalPlayers = Math.max(2, selectedTanksPlayerCount + selectedBotCount);
+  const totalPlayers = Math.max(2, selectedTanksPlayerCount + (selectedGame === 'survival' ? 12 : selectedBotCount));
   $('tanksSizeOptions').querySelectorAll('[data-size]').forEach((button) => {
     const size = getMapDimensions(button.dataset.size, totalPlayers);
     button.querySelector('span').textContent = size.cols + ' × ' + size.rows;
@@ -97,7 +118,10 @@ function returnToSetup() {
   $('otherGameMount').replaceChildren();
   $('otherGameScreen').classList.add('is-hidden');
   $('gameScreen').classList.add('is-hidden');
+  $('settingsScreen').classList.add('is-hidden');
+  $('setupMain').classList.remove('is-hidden');
   $('setupScreen').classList.remove('is-hidden');
+  refreshSurvivalRecord();
   window.airplane?.setFullscreen(false);
 }
 
@@ -112,7 +136,9 @@ function startCurrent() {
   $('otherGameTitle').textContent = modeNames[selectedGame];
   $('otherGameMount').replaceChildren();
   window.airplane?.setFullscreen(true);
-  activeGame = startTanksGame($('otherGameMount'), selectedTanksSize, selectedTanksPlayerCount, selectedControlIds, selectedBotCount, selectedTankColors);
+  activeGame = startTanksGame($('otherGameMount'), selectedTanksSize, selectedTanksPlayerCount, selectedControlIds,
+    selectedGame === 'survival' ? selectedTanksPlayerCount : selectedBotCount, selectedTankColors,
+    { mode: selectedGame });
   return true;
 }
 
@@ -150,6 +176,7 @@ $('tanksPlayerOptions').querySelectorAll('[data-count]').forEach((item) => item.
   refreshBotOptions();
   refreshMapSizeLabels();
   drawTanksSetupPreview();
+  refreshSurvivalRecord();
 }));
 
 $('tanksAddBots').addEventListener('click', () => {
@@ -197,6 +224,83 @@ refreshColorPickers();
 refreshMapSizeLabels();
 $('otherBack').addEventListener('click', returnToSetup);
 $('otherRestart').addEventListener('click', () => activeGame?.restart?.());
+
+function showSetupSettings(show) {
+  $('setupScreen').classList.toggle('settings-open', show);
+  $('setupMain').classList.toggle('is-hidden', show);
+  $('settingsScreen').classList.toggle('is-hidden', !show);
+}
+
+$('settingsNav').addEventListener('click', async () => {
+  showSetupSettings(true);
+  const state = await window.airplane?.getUpdateState?.();
+  if (state) renderUpdateState(state);
+});
+$('settingsBack').addEventListener('click', () => showSetupSettings(false));
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return `${(bytes / (1024 ** index)).toFixed(index > 1 ? 1 : 0)} ${units[index]}`;
+}
+
+function renderUpdateState(state = {}) {
+  $('currentVersion').textContent = state.currentVersion || '—';
+  const statusText = {
+    waiting: 'Preparing update check',
+    checking: 'Checking for updates',
+    downloading: `Downloading ${state.version ? `version ${state.version}` : 'update'}`,
+    ready: 'Update ready to install',
+    installing: 'Restarting to install update',
+    'up-to-date': 'You’re up to date',
+    error: 'Could not check for updates',
+    unsupported: 'Automatic updates are available in the Windows Setup app'
+  };
+  $('updateStatus').textContent = statusText[state.status] || 'Update status unavailable';
+  const percent = Math.max(0, Math.min(100, Number(state.percent) || 0));
+  const hasProgress = state.status === 'downloading' || state.status === 'ready';
+  $('updateProgressWrap').classList.toggle('is-hidden', !hasProgress);
+  $('updateProgressBar').style.width = `${state.status === 'ready' ? 100 : percent}%`;
+  $('updateProgressBar').setAttribute('aria-valuenow', String(state.status === 'ready' ? 100 : Math.round(percent)));
+  $('updatePercent').textContent = hasProgress ? `${Math.round(state.status === 'ready' ? 100 : percent)}%` : '';
+  if (state.status === 'downloading') {
+    const total = Number(state.total) || 0;
+    const transferred = Number(state.transferred) || 0;
+    const speed = Number(state.bytesPerSecond) || 0;
+    $('updateProgressDetail').textContent = `${formatBytes(transferred)} of ${formatBytes(total)} · ${formatBytes(speed)}/s`;
+  } else if (state.status === 'ready') {
+    $('updateProgressDetail').textContent = `Version ${state.version || ''} is downloaded`;
+  } else {
+    $('updateProgressDetail').textContent = '';
+  }
+  const messages = {
+    waiting: 'Airplane checks for stable updates automatically after launch.',
+    checking: 'Checking GitHub for the latest stable version.',
+    downloading: 'The update installs only when you choose Restart.',
+    ready: `Version ${state.version || ''} is ready. Restart when you’re ready to install it.`,
+    installing: 'Airplane is closing and will reopen with the new version.',
+    'up-to-date': 'You have the latest stable version.',
+    error: state.errorMessage || 'Try checking again in a moment.',
+    unsupported: 'Install the Windows Setup app to receive updates. Portable and non-Windows builds cannot install updates automatically.'
+  };
+  $('updateMessage').textContent = messages[state.status] || 'Updates are available in the Windows Setup app.';
+  const busy = ['checking', 'downloading', 'installing'].includes(state.status);
+  $('updateAction').disabled = !state.supported || busy;
+  $('updateAction').textContent = state.status === 'ready' ? 'Restart and install'
+    : state.status === 'checking' ? 'Checking…'
+      : state.status === 'downloading' ? 'Downloading…'
+        : state.status === 'installing' ? 'Restarting…'
+          : state.supported ? 'Check for updates' : 'Windows Setup required';
+  $('updateAction').dataset.action = state.status === 'ready' ? 'install' : 'check';
+}
+
+$('updateAction').addEventListener('click', () => {
+  if ($('updateAction').dataset.action === 'install') window.airplane?.restartAndInstall?.();
+  else window.airplane?.checkForUpdates?.();
+});
+window.airplane?.onUpdateState?.(renderUpdateState);
+window.airplane?.getUpdateState?.().then(renderUpdateState);
 window.airplaneCollection = { startCurrent, returnToSetup, getSelectedGame: () => selectedGame };
 
 selectGame('timebomb');

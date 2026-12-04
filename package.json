@@ -1,7 +1,7 @@
 {
   "name": "airplane-arcade",
-  "version": "1.7.0",
-  "description": "A local multiplayer arcade with Timebomb and tank maze battles.",
+  "version": "1.8.0",
+  "description": "A local Windows arcade collection with Timebomb, tank battles, and co-op Survival.",
   "main": "main.js",
   "author": "Airplane",
   "license": "MIT",
