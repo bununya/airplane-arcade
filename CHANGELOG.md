@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.0
+
+- Rebuilt Golf courses with sharp, angular height changes and a fixed flat cup area near the end of each course.
+- Removed water and sand from Golf. The deep square cup sits fully below the fairway, and stronger shots make it easier to reach.
+- Improved cup capture so a ball crossing the opening is less likely to skip past it.
+- Limited each hole to three shots; missing the cup ends the run. Kept 3/2/1-point scoring and saved high scores.
+
 ## 1.10.0
 
 - Reworked Golf course generation with eight varied rolling terrain shapes; water now forms in low valleys and sand appears on flatter landing areas.

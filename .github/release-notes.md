@@ -2,13 +2,13 @@ Airplane is a local arcade collection for Windows, designed for quick games on o
 
 ### This release
 
-- Reworked Golf courses with more varied rolling hills. Water now sits in low valleys, and sand is placed on flatter landing areas.
-- Improved the ball’s roll, bounce, air drag, and wind response. It is smaller, spins as it rolls, and is reliably caught by the deeper cup.
+- Rebuilt Golf courses with sharp height changes and a fixed flat cup area near the end of each course. The cup is square and fully underground.
+- Removed water and sand from Golf and increased shot power. Balls are less likely to skip over the cup.
+- Limited each hole to three shots. Missing the cup ends the run; holes still award three, two, or one point based on shots used.
 - Drag back from anywhere on screen. A solid arrow shows the shot direction, and the wind display is centered with horizontal arrows.
-- Added blue sky, layered mountains, rounded fairways, and earthy course layers.
+- Kept the grassy fairway, blue sky, layered mountains, and earthy course layers with a sharper terrain shape.
 - Moved Survival into the Tanks page and added a short description for both modes. Tanks now uses the Tiny maze, scaling it with the player count.
-- Golf still awards three, two, or one point for finishing a hole in one, two, or three shots; the best score persists between sessions and updates.
-- Kept ball trails, sand and ground particles, water splashes, and the existing high-score records.
+- The best Golf score persists between sessions and updates. Ball trails and ground impact particles remain.
 
 ### Upgrade
 

@@ -14,7 +14,7 @@ Drive through a changing gray maze, ricochet shots off walls, and be the last ta
 
 ### Golf
 
-Play an endless run over randomly generated 2D side-view holes with rolling terrain. Drag back from anywhere on screen and release to shoot; the solid arrow shows the shot direction. Sand patches form on flatter landing areas, water sits in low valleys, and horizontal wind gently changes the ball’s flight. The smaller ball rolls, bounces, and drops into the deeper cup. Finish a hole in one, two, or three shots to earn three, two, or one point. Your best score stays saved between sessions and updates.
+Play an endless run over randomly generated 2D side-view holes with sharp, angular grassy terrain. Every hole has a flat landing area and a square, deep cup near the end of the course. Drag back from anywhere on screen and release to shoot; the solid arrow shows the shot direction, while horizontal wind gently changes the ball’s flight. You get three shots per hole: score three points in one shot, two in two shots, or one in three. A missed hole ends the run, and your best score stays saved between sessions and updates.
 
 ## Get Airplane for Windows
 
