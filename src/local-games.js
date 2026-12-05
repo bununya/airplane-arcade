@@ -1,7 +1,8 @@
 import { startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, PALETTES } from './tanks-game.js';
+import { startGolfGame, drawGolfPreview } from './golf-game.js';
 
 const $ = (id) => document.getElementById(id);
-const modeNames = { timebomb: 'TIMEBOMB', tanks: 'TANKS', survival: 'SURVIVAL' };
+const modeNames = { timebomb: 'TIMEBOMB', tanks: 'TANKS', survival: 'SURVIVAL', golf: 'GOLF' };
 let selectedGame = 'timebomb';
 let selectedTanksSize = 'classic';
 let selectedTanksPlayerCount = 2;
@@ -24,6 +25,14 @@ function readSurvivalRecords() {
   catch { return {}; }
 }
 
+function refreshGolfRecord() {
+  if (!$('golfRecord')) return;
+  let best = 0;
+  try { best = Math.max(0, Number(localStorage.getItem('airplane.golf.highscore.v1')) || 0); }
+  catch { /* local storage can be unavailable */ }
+  $('golfRecord').textContent = `BEST · ${best} POINT${best === 1 ? '' : 'S'}`;
+}
+
 function refreshSurvivalRecord() {
   if (!$('survivalRecord')) return;
   const record = readSurvivalRecords()[String(selectedTanksPlayerCount)] || { wave: 0, kills: 0 };
@@ -41,17 +50,23 @@ function selectGame(id) {
     button.setAttribute('aria-pressed', String(selected));
   });
   const tanksMode = id === 'tanks' || id === 'survival';
-  $('setupCanvasSlot').classList.toggle('is-hidden', tanksMode);
+  const golfMode = id === 'golf';
+  $('setupCanvasSlot').classList.toggle('is-hidden', tanksMode || golfMode);
   $('tanksSetupPreview').classList.toggle('is-hidden', !tanksMode);
+  $('golfSetupPreview').classList.toggle('is-hidden', !golfMode);
   $('timebombSettings').classList.toggle('is-hidden', id !== 'timebomb');
   $('mapSetting').classList.toggle('is-hidden', id !== 'timebomb');
   $('tanksSettings').classList.toggle('is-hidden', !tanksMode);
   $('survivalSummary').classList.toggle('is-hidden', id !== 'survival');
+  $('golfSummary').classList.toggle('is-hidden', !golfMode);
   $('tanksBotSetting').classList.toggle('is-hidden', id === 'survival');
-  $('startButton').innerHTML = id === 'survival' ? 'PLAY SURVIVAL <span>↗</span>' : 'PLAY <span>↗</span>';
+  $('startButton').innerHTML = id === 'survival' ? 'PLAY SURVIVAL <span>↗</span>'
+    : golfMode ? 'PLAY GOLF <span>↗</span>' : 'PLAY <span>↗</span>';
   if (tanksMode) drawTanksSetupPreview();
+  if (golfMode) drawGolfPreview($('golfPreviewCanvas'));
   refreshMapSizeLabels();
   refreshSurvivalRecord();
+  refreshGolfRecord();
 }
 
 function refreshMapSizeLabels() {
@@ -122,6 +137,7 @@ function returnToSetup() {
   $('setupMain').classList.remove('is-hidden');
   $('setupScreen').classList.remove('is-hidden');
   refreshSurvivalRecord();
+  refreshGolfRecord();
   window.airplane?.setFullscreen(false);
 }
 
@@ -136,9 +152,11 @@ function startCurrent() {
   $('otherGameTitle').textContent = modeNames[selectedGame];
   $('otherGameMount').replaceChildren();
   window.airplane?.setFullscreen(true);
-  activeGame = startTanksGame($('otherGameMount'), selectedTanksSize, selectedTanksPlayerCount, selectedControlIds,
-    selectedGame === 'survival' ? selectedTanksPlayerCount : selectedBotCount, selectedTankColors,
-    { mode: selectedGame });
+  activeGame = selectedGame === 'golf'
+    ? startGolfGame($('otherGameMount'))
+    : startTanksGame($('otherGameMount'), selectedTanksSize, selectedTanksPlayerCount, selectedControlIds,
+      selectedGame === 'survival' ? selectedTanksPlayerCount : selectedBotCount, selectedTankColors,
+      { mode: selectedGame });
   return true;
 }
 
@@ -222,6 +240,7 @@ $('tanksSettings').querySelectorAll('[data-player-control]').forEach((select) =>
 refreshControlOptions();
 refreshColorPickers();
 refreshMapSizeLabels();
+refreshGolfRecord();
 $('otherBack').addEventListener('click', returnToSetup);
 $('otherRestart').addEventListener('click', () => activeGame?.restart?.());
 

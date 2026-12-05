@@ -12,6 +12,10 @@ Pass the bomb by touching the other player before the timer runs out. Choose Fla
 
 Drive through a changing gray maze, ricochet shots off walls, and be the last tank standing. Play with one to three people, add up to four bots, choose a maze size and tank colors, and collect six kinds of power-ups. Tanks move at a consistent pace relative to the maze tiles across map sizes.
 
+### Golf
+
+Play an endless run over randomly generated 2D side-view holes, with rolling hills and a cup notch. Drag back from the ball and release to shoot; sand slows the ball, water adds a penalty stroke, and wind gently changes its flight. Finish a hole in one, two, or three shots to earn three, two, or one point. Your best score stays saved between sessions and updates.
+
 ## Get Airplane for Windows
 
 Download the latest **Airplane Windows x64 Setup** from [GitHub Releases](https://github.com/bununya/airplane-arcade/releases/latest), run the installer, and launch Airplane from the Start menu or desktop shortcut.
@@ -28,6 +32,8 @@ For Tanks, choose controls for each player in setup:
 - Player 2: YGHJ to move, N to fire
 - Player 3: arrow keys to move, Shift or Enter to fire
 - Mouse: steer toward the pointer and click to fire
+
+For Golf, drag backward from the ball and release to take a shot.
 
 ## Run from source
 

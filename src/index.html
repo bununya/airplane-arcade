@@ -19,6 +19,7 @@
         <button type="button" class="game-mode-tab selected" data-game="timebomb" aria-pressed="true">TIMEBOMB</button>
         <button type="button" class="game-mode-tab" data-game="tanks" aria-pressed="false">TANKS</button>
         <button type="button" class="game-mode-tab" data-game="survival" aria-pressed="false">SURVIVAL</button>
+        <button type="button" class="game-mode-tab" data-game="golf" aria-pressed="false">GOLF</button>
       </nav>
       <button id="settingsNav" class="settings-nav-button" type="button" aria-label="Open settings" title="Settings"><span aria-hidden="true">⚙</span></button>
       <button id="soundSetup" class="sound-button" type="button" aria-label="Mute sound">♫</button>
@@ -30,10 +31,14 @@
         <div id="tanksSetupPreview" class="game-preview tanks-setup-preview is-hidden">
           <canvas id="tanksPreviewCanvas" width="1200" height="600" aria-label="Gray checkerboard maze with tanks"></canvas>
         </div>
+        <div id="golfSetupPreview" class="game-preview golf-setup-preview is-hidden">
+          <canvas id="golfPreviewCanvas" width="1600" height="900" aria-label="A side-view golf course with rolling terrain and water"></canvas>
+        </div>
       </div>
 
       <section class="setup-panel" aria-label="Match settings">
         <div id="survivalSummary" class="survival-summary is-hidden"><span class="setting-title">SURVIVAL</span><strong>Last as long as you can</strong><span id="survivalRules">Enemy teams grow each round. Keep the team alive to advance.</span><b id="survivalRecord">BEST · WAVE 0</b></div>
+        <div id="golfSummary" class="golf-summary is-hidden"><span class="setting-title">GOLF</span><strong>Keep the run going</strong><span>Drag back from the ball and release. Reach each cup in as few shots as possible.</span><b id="golfRecord">BEST · 0 POINTS</b></div>
         <div id="mapSetting" class="setting-block map-setting">
           <span class="setting-title">MAP</span>
           <div class="map-options">
@@ -138,7 +143,7 @@
     </section>
   </main>
 
-  <main id="otherGameScreen" class="other-game-screen is-hidden" aria-label="Tanks game">
+  <main id="otherGameScreen" class="other-game-screen is-hidden" aria-label="Arcade game">
     <header class="other-game-bar">
       <button id="otherBack" class="other-nav-button" type="button">← SETTINGS</button>
       <div class="other-game-title"><span id="otherGameTitle">TANKS</span></div>

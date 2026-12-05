@@ -42,10 +42,15 @@ button { color: inherit; }
 #gameCanvas { display: block; width: 100%; height: 100%; }
 .setup-panel { width: 100%; padding: 26px 27px 27px; border: 1px solid var(--line); border-radius: 12px; background: rgba(43,43,43,.96); box-shadow: 0 18px 55px #0004; }
 .survival-summary { display: grid; gap: 8px; margin: 0 0 20px; padding: 16px; border: 1px solid #454545; border-radius: 8px; background: linear-gradient(135deg,#313131,#292929); }
+.golf-summary { display: grid; gap: 8px; margin: 0 0 20px; padding: 16px; border: 1px solid #454545; border-radius: 8px; background: linear-gradient(135deg,#313131,#292929); }
 .survival-summary .setting-title { margin: 0; }
+.golf-summary .setting-title { margin: 0; }
 .survival-summary strong { color: #f1f1f1; font: 650 19px var(--display); }
+.golf-summary strong { color: #f1f1f1; font: 650 19px var(--display); }
 .survival-summary > span:not(.setting-title) { color: #a9a9a9; font-size: 12px; line-height: 1.5; }
+.golf-summary > span:not(.setting-title) { color: #a9a9a9; font-size: 12px; line-height: 1.5; }
 .survival-summary > b { width: fit-content; margin-top: 4px; padding: 7px 9px; border: 1px solid #444; border-radius: 5px; color: #d8d8d8; background: #242424; font: 700 9px var(--mono); letter-spacing: .3px; }
+.golf-summary > b { width: fit-content; margin-top: 4px; padding: 7px 9px; border: 1px solid #444; border-radius: 5px; color: #d8d8d8; background: #242424; font: 700 9px var(--mono); letter-spacing: .3px; }
 .setting-block + .setting-block { margin-top: 25px; }
 .setting-title { display: block; margin-bottom: 12px; color: #b3b3b3; font: 700 10px var(--mono); letter-spacing: .9px; }
 .map-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -117,6 +122,8 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .tanks-setup-preview { width: min(100%,78vh); aspect-ratio: 1; }
 #tanksPreviewCanvas { display: block; width: 100%; height: 100%; }
 .tanks-setup-preview { width: min(100%,calc((100svh - 125px)*2)); aspect-ratio: 2; }
+.golf-setup-preview { width: min(100%,calc((100svh - 125px)*1.78)); aspect-ratio: 16 / 9; }
+#golfPreviewCanvas { display: block; width: 100%; height: 100%; }
 .tanks-size-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 .tanks-player-setting { margin-bottom: 18px; }
 .tanks-player-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
@@ -186,6 +193,8 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .other-nav-button:hover { background: #363636; border-color: #686868; color: #fff; }
 .other-game-title { display: flex; align-items: center; gap: 9px; color: #e4e4e4; font: 700 12px var(--mono); letter-spacing: 1px; }
 .other-game-mount { width: min(1600px,100%); height: 100%; min-width: 0; min-height: 0; margin: 0 auto; display: grid; place-items: center; }
+.golf-game { width: 100%; height: 100%; min-width: 0; min-height: 0; display: grid; place-items: center; }
+.golf-canvas { display: block; width: min(100%,calc((100svh - 112px)*1.78)); height: auto; max-width: 100%; max-height: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid #ffffff36; border-radius: 14px; background: #18222d; box-shadow: 0 22px 70px #0007; touch-action: none; }
 
 .tanks-game { width: min(100%,1400px); height: 100%; min-height: 0; margin: 0 auto; display: grid; grid-template-rows: minmax(0,1fr) 58px; gap: 6px; }
 .tanks-hud { min-width: 0; display: grid; grid-template-rows: auto 1fr; align-items: center; gap: 4px; }
@@ -216,6 +225,7 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
   .setup-canvas-slot { width: min(100%,43vh); }
   .game-preview { width: min(100%,43vh); }
   .tanks-setup-preview { width: min(100%,calc((100svh - 400px)*2)); }
+  .golf-setup-preview { width: min(100%,72vh); aspect-ratio: 16 / 9; }
   .setup-bar { gap: 10px; }
   .game-mode-tabs { gap: 1px; padding: 3px; }
   .game-mode-tab { min-width: 0; height: 32px; padding: 0 8px; font-size: 8px; }

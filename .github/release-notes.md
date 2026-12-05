@@ -2,6 +2,9 @@ Airplane is a local arcade collection for Windows, designed for quick games on o
 
 ### This release
 
+- Added Golf: take drag-back shots through randomly generated 2D side-view courses, read the wind, avoid water, and build a saved high score across holes.
+- Added a ball trail, sand and ground particles, water splashes, sand that slows the ball, and water penalties.
+- Earn three, two, or one point for finishing a hole in one, two, or three shots; your best Golf score saves between updates.
 - Settings now shows the installed version and live update download progress. Choose when to restart and install a downloaded update.
 - Added co-op Survival waves: the bot team grows each wave, fallen teammates return when the next wave starts, and the run ends only when the whole human team is down.
 - Survival high scores persist across updates and are tracked separately for 1, 2, or 3 human players.

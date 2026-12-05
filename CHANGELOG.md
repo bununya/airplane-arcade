@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0
+
+- Added Golf, an endless solo 2D side-view game with random valley courses, sand, water hazards, and changing wind.
+- Added drag-back shots, ball trails, sand and ground particles, water splashes, automatic next holes, and 3/2/1-point scoring for one, two, or three strokes.
+- Saved the Golf high score between sessions and app updates.
+
 ## 1.8.0
 
 - Added a Settings screen with the installed version, live update download progress, manual update checks, and a Restart and install button.
