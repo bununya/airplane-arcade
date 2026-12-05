@@ -2,17 +2,13 @@ Airplane is a local arcade collection for Windows, designed for quick games on o
 
 ### This release
 
-- Added Golf: take drag-back shots through randomly generated 2D side-view courses, read the wind, avoid water, and build a saved high score across holes.
-- Added a ball trail, sand and ground particles, water splashes, sand that slows the ball, and water penalties.
-- Earn three, two, or one point for finishing a hole in one, two, or three shots; your best Golf score saves between updates.
-- Settings now shows the installed version and live update download progress. Choose when to restart and install a downloaded update.
-- Added co-op Survival waves: the bot team grows each wave, fallen teammates return when the next wave starts, and the run ends only when the whole human team is down.
-- Survival high scores persist across updates and are tracked separately for 1, 2, or 3 human players.
-- FFA maze layouts rotate after every eight round wins while the scores continue.
-- Power-ups can be queued. Two Double pickups in a row give 24 shots, and a Shield blocks one shot and stays until used.
-- Weapon pickups change the tank cannon; laser color follows the tank, with distinct shield-break, laser-zap, shotgun-blast, and railgun-fragment effects.
-- Bots decide and aim faster, fire more consistently, and sometimes fan three shots across nearby angles.
-- Bullet collision now accounts for a tank’s movement during the frame, and the railgun spread is slightly wider.
+- Reworked Golf courses with more varied rolling hills. Water now sits in low valleys, and sand is placed on flatter landing areas.
+- Improved the ball’s roll, bounce, air drag, and wind response. It is smaller, spins as it rolls, and is reliably caught by the deeper cup.
+- Drag back from anywhere on screen. A solid arrow shows the shot direction, and the wind display is centered with horizontal arrows.
+- Added blue sky, layered mountains, rounded fairways, and earthy course layers.
+- Moved Survival into the Tanks page and added a short description for both modes. Tanks now uses the Tiny maze, scaling it with the player count.
+- Golf still awards three, two, or one point for finishing a hole in one, two, or three shots; the best score persists between sessions and updates.
+- Kept ball trails, sand and ground particles, water splashes, and the existing high-score records.
 
 ### Upgrade
 

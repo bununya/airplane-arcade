@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.10.0
+
+- Reworked Golf course generation with eight varied rolling terrain shapes; water now forms in low valleys and sand appears on flatter landing areas.
+- Improved the ball’s bounce, roll, air drag, wind response, and reliable cup capture. The smaller ball leaves a rotating trail, and the cup is deeper with a clear opening.
+- Added a solid shot direction arrow, allowed drag-and-release shots to start anywhere on screen, and centered the horizontal wind indicator.
+- Changed Golf scenery to blue sky and layered mountains, with rounded green fairways and earthy course layers.
+- Moved Survival into the Tanks setup page, simplified its description, added a Tanks description, and fixed Tanks to the Tiny maze that scales with player count.
+
 ## 1.9.0
 
 - Added Golf, an endless solo 2D side-view game with random valley courses, sand, water hazards, and changing wind.

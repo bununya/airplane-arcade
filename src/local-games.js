@@ -1,10 +1,10 @@
-import { startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, PALETTES } from './tanks-game.js';
+import { startTanksGame, drawTanksPreview, PALETTES } from './tanks-game.js';
 import { startGolfGame, drawGolfPreview } from './golf-game.js';
 
 const $ = (id) => document.getElementById(id);
-const modeNames = { timebomb: 'TIMEBOMB', tanks: 'TANKS', survival: 'SURVIVAL', golf: 'GOLF' };
+const modeNames = { timebomb: 'TIMEBOMB', tanks: 'TANKS', golf: 'GOLF' };
 let selectedGame = 'timebomb';
-let selectedTanksSize = 'classic';
+let selectedTanksMode = 'battle';
 let selectedTanksPlayerCount = 2;
 let selectedBotCount = 0;
 const selectedTankColors = [0, 1, 2];
@@ -14,8 +14,8 @@ let activeMode = null;
 let activeGame = null;
 
 function drawTanksSetupPreview() {
-  const survival = selectedGame === 'survival';
-  drawTanksPreview($('tanksPreviewCanvas'), selectedTanksSize, selectedTanksPlayerCount,
+  const survival = selectedTanksMode === 'survival';
+  drawTanksPreview($('tanksPreviewCanvas'), 'tiny', selectedTanksPlayerCount,
     survival ? selectedTanksPlayerCount : selectedBotCount, selectedTankColors, { survival });
 }
 
@@ -37,7 +37,6 @@ function refreshSurvivalRecord() {
   if (!$('survivalRecord')) return;
   const record = readSurvivalRecords()[String(selectedTanksPlayerCount)] || { wave: 0, kills: 0 };
   $('survivalRecord').textContent = `BEST · WAVE ${Number(record.wave) || 0} · ${Number(record.kills) || 0} BOTS`;
-  $('survivalRules').textContent = `Wave 1: ${selectedTanksPlayerCount} vs ${selectedTanksPlayerCount} · Wave 2: ${selectedTanksPlayerCount} vs ${selectedTanksPlayerCount * 2} · Wave 3: ${selectedTanksPlayerCount} vs ${selectedTanksPlayerCount * 3}. A fallen teammate returns when the next wave starts; the run ends only when everyone is down.`;
 }
 
 function selectGame(id) {
@@ -49,7 +48,7 @@ function selectGame(id) {
     button.classList.toggle('selected', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
-  const tanksMode = id === 'tanks' || id === 'survival';
+  const tanksMode = id === 'tanks';
   const golfMode = id === 'golf';
   $('setupCanvasSlot').classList.toggle('is-hidden', tanksMode || golfMode);
   $('tanksSetupPreview').classList.toggle('is-hidden', !tanksMode);
@@ -57,24 +56,15 @@ function selectGame(id) {
   $('timebombSettings').classList.toggle('is-hidden', id !== 'timebomb');
   $('mapSetting').classList.toggle('is-hidden', id !== 'timebomb');
   $('tanksSettings').classList.toggle('is-hidden', !tanksMode);
-  $('survivalSummary').classList.toggle('is-hidden', id !== 'survival');
+  $('survivalSummary').classList.toggle('is-hidden', !tanksMode || selectedTanksMode !== 'survival');
   $('golfSummary').classList.toggle('is-hidden', !golfMode);
-  $('tanksBotSetting').classList.toggle('is-hidden', id === 'survival');
-  $('startButton').innerHTML = id === 'survival' ? 'PLAY SURVIVAL <span>↗</span>'
+  $('tanksBotSetting').classList.toggle('is-hidden', !tanksMode || selectedTanksMode === 'survival');
+  $('startButton').innerHTML = tanksMode && selectedTanksMode === 'survival' ? 'PLAY SURVIVAL <span>↗</span>'
     : golfMode ? 'PLAY GOLF <span>↗</span>' : 'PLAY <span>↗</span>';
   if (tanksMode) drawTanksSetupPreview();
   if (golfMode) drawGolfPreview($('golfPreviewCanvas'));
-  refreshMapSizeLabels();
   refreshSurvivalRecord();
   refreshGolfRecord();
-}
-
-function refreshMapSizeLabels() {
-  const totalPlayers = Math.max(2, selectedTanksPlayerCount + (selectedGame === 'survival' ? 12 : selectedBotCount));
-  $('tanksSizeOptions').querySelectorAll('[data-size]').forEach((button) => {
-    const size = getMapDimensions(button.dataset.size, totalPlayers);
-    button.querySelector('span').textContent = size.cols + ' × ' + size.rows;
-  });
 }
 
 function refreshBotOptions() {
@@ -88,7 +78,21 @@ function refreshBotOptions() {
     button.classList.toggle('selected', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
-  refreshMapSizeLabels();
+  drawTanksSetupPreview();
+}
+
+function selectTanksMode(mode) {
+  selectedTanksMode = mode === 'survival' ? 'survival' : 'battle';
+  $('tanksModeOptions').querySelectorAll('[data-tanks-mode]').forEach((button) => {
+    const selected = button.dataset.tanksMode === selectedTanksMode;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  $('tanksIntro').classList.toggle('is-hidden', selectedTanksMode === 'survival');
+  $('survivalSummary').classList.toggle('is-hidden', selectedTanksMode !== 'survival');
+  $('tanksBotSetting').classList.toggle('is-hidden', selectedTanksMode === 'survival');
+  $('startButton').innerHTML = selectedTanksMode === 'survival' ? 'PLAY SURVIVAL <span>↗</span>' : 'PLAY <span>↗</span>';
+  refreshSurvivalRecord();
   drawTanksSetupPreview();
 }
 
@@ -143,34 +147,26 @@ function returnToSetup() {
 
 function startCurrent() {
   if (selectedGame === 'timebomb') return false;
-  if (activeMode === selectedGame && activeGame) return true;
+  const requestedMode = selectedGame === 'tanks' ? `tanks-${selectedTanksMode}` : selectedGame;
+  if (activeMode === requestedMode && activeGame) return true;
   activeGame?.destroy?.();
-  activeMode = selectedGame;
+  activeMode = requestedMode;
   $('setupScreen').classList.add('is-hidden');
   $('gameScreen').classList.add('is-hidden');
   $('otherGameScreen').classList.remove('is-hidden');
-  $('otherGameTitle').textContent = modeNames[selectedGame];
+  $('otherGameTitle').textContent = selectedGame === 'tanks' && selectedTanksMode === 'survival' ? 'SURVIVAL' : modeNames[selectedGame];
   $('otherGameMount').replaceChildren();
   window.airplane?.setFullscreen(true);
   activeGame = selectedGame === 'golf'
     ? startGolfGame($('otherGameMount'))
-    : startTanksGame($('otherGameMount'), selectedTanksSize, selectedTanksPlayerCount, selectedControlIds,
-      selectedGame === 'survival' ? selectedTanksPlayerCount : selectedBotCount, selectedTankColors,
-      { mode: selectedGame });
+    : startTanksGame($('otherGameMount'), 'tiny', selectedTanksPlayerCount, selectedControlIds,
+      selectedTanksMode === 'survival' ? selectedTanksPlayerCount : selectedBotCount, selectedTankColors,
+      { mode: selectedTanksMode });
   return true;
 }
 
 $('gameModeMenu').querySelectorAll('[data-game]').forEach((item) => item.addEventListener('click', () => selectGame(item.dataset.game)));
-$('tanksSizeOptions').querySelectorAll('[data-size]').forEach((item) => item.addEventListener('click', () => {
-  if (!MAP_SIZES[item.dataset.size]) return;
-  selectedTanksSize = item.dataset.size;
-  $('tanksSizeOptions').querySelectorAll('[data-size]').forEach((button) => {
-    const selected = button.dataset.size === selectedTanksSize;
-    button.classList.toggle('selected', selected);
-    button.setAttribute('aria-pressed', String(selected));
-  });
-  drawTanksSetupPreview();
-}));
+$('tanksModeOptions').querySelectorAll('[data-tanks-mode]').forEach((button) => button.addEventListener('click', () => selectTanksMode(button.dataset.tanksMode)));
 $('tanksPlayerOptions').querySelectorAll('[data-count]').forEach((item) => item.addEventListener('click', () => {
   selectedTanksPlayerCount = Math.max(1, Math.min(3, Number(item.dataset.count) || 2));
   if (selectedTanksPlayerCount === 1 && selectedBotCount === 0) selectedBotCount = 1;
@@ -192,7 +188,6 @@ $('tanksPlayerOptions').querySelectorAll('[data-count]').forEach((item) => item.
   }
   refreshControlOptions();
   refreshBotOptions();
-  refreshMapSizeLabels();
   drawTanksSetupPreview();
   refreshSurvivalRecord();
 }));
@@ -239,7 +234,6 @@ $('tanksSettings').querySelectorAll('[data-player-control]').forEach((select) =>
 }));
 refreshControlOptions();
 refreshColorPickers();
-refreshMapSizeLabels();
 refreshGolfRecord();
 $('otherBack').addEventListener('click', returnToSetup);
 $('otherRestart').addEventListener('click', () => activeGame?.restart?.());

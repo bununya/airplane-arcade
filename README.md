@@ -10,11 +10,11 @@ Pass the bomb by touching the other player before the timer runs out. Choose Fla
 
 ### Tanks
 
-Drive through a changing gray maze, ricochet shots off walls, and be the last tank standing. Play with one to three people, add up to four bots, choose a maze size and tank colors, and collect six kinds of power-ups. Tanks move at a consistent pace relative to the maze tiles across map sizes.
+Drive through a changing gray maze, ricochet shots off walls, and be the last tank standing. Choose Battle or co-op Survival on the Tanks page, play with one to three people, add up to four bots in Battle, and collect six kinds of power-ups. The Tiny maze scales with the number of players.
 
 ### Golf
 
-Play an endless run over randomly generated 2D side-view holes, with rolling hills and a cup notch. Drag back from the ball and release to shoot; sand slows the ball, water adds a penalty stroke, and wind gently changes its flight. Finish a hole in one, two, or three shots to earn three, two, or one point. Your best score stays saved between sessions and updates.
+Play an endless run over randomly generated 2D side-view holes with rolling terrain. Drag back from anywhere on screen and release to shoot; the solid arrow shows the shot direction. Sand patches form on flatter landing areas, water sits in low valleys, and horizontal wind gently changes the ball’s flight. The smaller ball rolls, bounces, and drops into the deeper cup. Finish a hole in one, two, or three shots to earn three, two, or one point. Your best score stays saved between sessions and updates.
 
 ## Get Airplane for Windows
 
@@ -33,7 +33,7 @@ For Tanks, choose controls for each player in setup:
 - Player 3: arrow keys to move, Shift or Enter to fire
 - Mouse: steer toward the pointer and click to fire
 
-For Golf, drag backward from the ball and release to take a shot.
+For Golf, drag backward from anywhere on the screen and release to take a shot.
 
 ## Run from source
 

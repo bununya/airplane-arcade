@@ -18,7 +18,6 @@
       <nav id="gameModeMenu" class="game-mode-tabs" aria-label="Choose a game">
         <button type="button" class="game-mode-tab selected" data-game="timebomb" aria-pressed="true">TIMEBOMB</button>
         <button type="button" class="game-mode-tab" data-game="tanks" aria-pressed="false">TANKS</button>
-        <button type="button" class="game-mode-tab" data-game="survival" aria-pressed="false">SURVIVAL</button>
         <button type="button" class="game-mode-tab" data-game="golf" aria-pressed="false">GOLF</button>
       </nav>
       <button id="settingsNav" class="settings-nav-button" type="button" aria-label="Open settings" title="Settings"><span aria-hidden="true">⚙</span></button>
@@ -37,7 +36,6 @@
       </div>
 
       <section class="setup-panel" aria-label="Match settings">
-        <div id="survivalSummary" class="survival-summary is-hidden"><span class="setting-title">SURVIVAL</span><strong>Last as long as you can</strong><span id="survivalRules">Enemy teams grow each round. Keep the team alive to advance.</span><b id="survivalRecord">BEST · WAVE 0</b></div>
         <div id="golfSummary" class="golf-summary is-hidden"><span class="setting-title">GOLF</span><strong>Keep the run going</strong><span>Drag back from the ball and release. Reach each cup in as few shots as possible.</span><b id="golfRecord">BEST · 0 POINTS</b></div>
         <div id="mapSetting" class="setting-block map-setting">
           <span class="setting-title">MAP</span>
@@ -74,6 +72,12 @@
         </div>
 
         <div id="tanksSettings" class="setting-block tanks-size-setting is-hidden">
+          <div id="tanksIntro" class="tanks-intro"><span class="setting-title">TANKS</span><strong>Battle through a changing maze.</strong><span>Last tank standing earns the point.</span></div>
+          <div id="tanksModeOptions" class="tanks-mode-options" role="group" aria-label="Choose Tanks mode">
+            <button type="button" class="tanks-mode-button selected" data-tanks-mode="battle" aria-pressed="true">BATTLE</button>
+            <button type="button" class="tanks-mode-button" data-tanks-mode="survival" aria-pressed="false">SURVIVAL</button>
+          </div>
+          <div id="survivalSummary" class="survival-summary is-hidden"><span class="setting-title">SURVIVAL</span><strong>Face harder waves each round.</strong><b id="survivalRecord">BEST · WAVE 0</b></div>
           <div id="tanksPlayerSetting" class="tanks-player-setting">
             <span class="setting-title">PLAYERS</span>
             <div id="tanksPlayerOptions" class="tanks-player-options" role="group" aria-label="Choose player count">
@@ -100,14 +104,6 @@
             <div class="tanks-control-row"><span>PLAYER 2</span><div class="tanks-color-picker"><i class="tanks-color-chip" data-color-chip="1"></i><select class="tanks-color-select" data-player-color="1" aria-label="Player 2 color"></select></div><select class="tanks-control-select" data-player-control="1" aria-label="Player 2 controls"><option value="wasd">WASD + SPACE</option><option value="yghj" selected>YGHJ + N</option><option value="arrows">ARROWS + SHIFT / ENTER</option><option value="mouse">MOUSE + CLICK</option></select></div>
             <div class="tanks-control-row is-hidden" data-third-player><span>PLAYER 3</span><div class="tanks-color-picker"><i class="tanks-color-chip" data-color-chip="2"></i><select class="tanks-color-select" data-player-color="2" aria-label="Player 3 color"></select></div><select class="tanks-control-select" data-player-control="2" aria-label="Player 3 controls"><option value="wasd">WASD + SPACE</option><option value="yghj">YGHJ + N</option><option value="arrows" selected>ARROWS + SHIFT / ENTER</option><option value="mouse">MOUSE + CLICK</option></select></div>
             <span id="tanksMouseHint" class="tanks-mouse-hint is-hidden">Move toward cursor · click to fire</span>
-          </div>
-          <span class="setting-title">MAP SIZE</span>
-          <div id="tanksSizeOptions" class="tanks-size-options" role="group" aria-label="Choose maze size">
-            <button class="tanks-size-button" type="button" data-size="tiny" aria-pressed="false">TINY<span>8 × 4</span></button>
-            <button class="tanks-size-button" type="button" data-size="compact" aria-pressed="false">COMPACT<span>10 × 6</span></button>
-            <button class="tanks-size-button selected" type="button" data-size="classic" aria-pressed="true">CLASSIC<span>12 × 6</span></button>
-            <button class="tanks-size-button" type="button" data-size="large" aria-pressed="false">LARGE<span>16 × 8</span></button>
-            <button class="tanks-size-button" type="button" data-size="huge" aria-pressed="false">HUGE<span>20 × 10</span></button>
           </div>
         </div>
 
