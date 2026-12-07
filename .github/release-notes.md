@@ -2,6 +2,12 @@ Airplane is a local arcade collection for Windows, designed for quick games on o
 
 ### This release
 
+- Extended the Tanks laser range and its visible preview.
+- Survival starts with at least two bots and scales up in later waves.
+- Shields now remain passive while you use other power-ups. Rapid Fire lasts 12 shots across two magazines, and new weapons take priority over queued Rapid Fire.
+- Bots reserve power-up targets so two bots do not pathfind to the same pickup. Bot teammates in Teams share an attack target and switch if it becomes much farther away than another opponent.
+- In games with more than eight players, bots use blue tanks and human players keep their chosen colors.
+
 - Golf now uses gentler slope-correct rolling, smaller physics steps, and speed-sensitive cup capture. Fast arrivals bounce off the cup lip; slower shots drop in.
 - Added a live shot-power meter, three scenic course palettes, and gradually steeper terrain and stronger wind as holes progress.
 - Team groups now start together in evenly spaced map corners, with the teams randomly assigned to corners each round.

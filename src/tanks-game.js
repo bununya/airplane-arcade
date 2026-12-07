@@ -291,33 +291,51 @@ function createBotBrain() {
 }
 
 function powerUsesFor(type) {
-  if (type === 'rapid' || type === 'speed') return 0;
-  return type === 'shield' ? 0 : 1;
+  if (type === 'rapid') return MAGAZINE_SIZE * 2;
+  if (type === 'speed' || type === 'shield') return 0;
+  return 1;
 }
 
 function activateQueuedPower(tank) {
   const next = tank.powerQueue?.shift();
   tank.power = next?.type || null;
   tank.powerUses = next ? next.uses : 0;
-  tank.shieldCharges = next?.type === 'shield' ? (next.shieldCharges || 0) : 0;
-  tank.powerUntil = next?.type === 'shield' ? Infinity : 0;
+  tank.powerUntil = 0;
   tank.powerClock = 0;
 }
 
+function insertQueuedPower(tank, entry) {
+  if (tank.powerQueue.length >= MAX_POWER_QUEUE) return false;
+  if (entry.type === 'rapid') {
+    tank.powerQueue.push(entry);
+    return true;
+  }
+  const firstRapid = tank.powerQueue.findIndex((queued) => queued.type === 'rapid');
+  if (firstRapid < 0) tank.powerQueue.push(entry);
+  else tank.powerQueue.splice(firstRapid, 0, entry);
+  return true;
+}
+
 function queuePower(tank, type) {
-  if (type === 'shield' && tank.power === 'shield') {
+  if (type === 'shield') {
     tank.shieldCharges = (tank.shieldCharges || 0) + 1;
     return true;
   }
   if (!tank.power) {
     tank.power = type;
     tank.powerUses = powerUsesFor(type);
-    tank.shieldCharges = 0;
-    tank.powerUntil = type === 'shield' ? Infinity : 0;
+    tank.powerUntil = 0;
     return true;
   }
-  if (tank.powerQueue.length >= MAX_POWER_QUEUE) return false;
-  tank.powerQueue.push({ type, uses: powerUsesFor(type) });
+  if (tank.power === 'rapid' && type !== 'rapid') {
+    if (tank.powerQueue.length >= MAX_POWER_QUEUE) return false;
+    const interruptedRapid = { type: 'rapid', uses: tank.powerUses };
+    tank.power = type;
+    tank.powerUses = powerUsesFor(type);
+    insertQueuedPower(tank, interruptedRapid);
+    return true;
+  }
+  if (!insertQueuedPower(tank, { type, uses: powerUsesFor(type) })) return false;
   return true;
 }
 
@@ -424,9 +442,11 @@ function createTanks(maze, playerCount = 2, humanPlayerCount = playerCount, huma
     ? Array.from({ length: playerCount }, (_, player) => options.teamPaletteIndices[Math.floor(player / options.teamSize)] ?? 0)
     : resolvePaletteIndices(playerCount, humanPlayerCount, humanColorIndices);
   return spawns.map(({ col, row }, player) => {
-    const tankPalette = options.survival && player >= humanPlayerCount
-      ? options.botPaletteIndex
-      : paletteIndices[player];
+    let tankPalette = paletteIndices[player];
+    if (player >= humanPlayerCount) {
+      if (options.largeMatchBlueBots) tankPalette = options.bluePaletteIndex;
+      else if (options.survival) tankPalette = options.botPaletteIndex;
+    }
     const tank = makeTank(player, col, row, maze, tankPalette);
     tank.isBot = player >= humanPlayerCount;
     if (options.survival) tank.teamId = player < humanPlayerCount ? 'human-team' : 'bot-team';
@@ -581,8 +601,8 @@ function drawTank(ctx, tank, simTime = 0) {
   ctx.ellipse(-4.5, -3, 2.8, 1.8, -.3, 0, TAU);
   ctx.fill();
 
-  if (tank.power === 'shield') {
-    for (let charge = 0; charge <= (tank.shieldCharges || 0); charge += 1) {
+  if ((tank.shieldCharges || 0) > 0) {
+    for (let charge = 0; charge < tank.shieldCharges; charge += 1) {
       ctx.strokeStyle = charge === 0 ? '#42a5ff' : '#91d0ff';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -595,16 +615,22 @@ function drawTank(ctx, tank, simTime = 0) {
     ctx.lineWidth = 2;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.arc(0, 0, tank.power === 'shield' ? 31 + (tank.shieldCharges || 0) * 5 : 25, 0, TAU);
+    ctx.arc(0, 0, (tank.shieldCharges || 0) > 0 ? 31 + (tank.shieldCharges - 1) * 5 : 25, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
   }
   ctx.restore();
   const badgeY = tank.y - Math.max(25, tank.radius + 10);
-  if (tank.power) drawPowerBadge(ctx, tank.x, badgeY + (tank.speedBoost ? 14 : 0), tank.power,
-    tank.power === 'shield' && tank.shieldCharges > 0 ? tank.shieldCharges + 1 : tank.powerUses,
-    null, tank.powerQueue?.length || 0);
-  if (tank.speedBoost) drawPowerBadge(ctx, tank.x, badgeY,
+  let badgeOffset = 0;
+  if (tank.power) {
+    drawPowerBadge(ctx, tank.x, badgeY + badgeOffset, tank.power, tank.powerUses, null, tank.powerQueue?.length || 0);
+    badgeOffset += 13;
+  }
+  if ((tank.shieldCharges || 0) > 0) {
+    drawPowerBadge(ctx, tank.x, badgeY + badgeOffset, 'shield', tank.shieldCharges);
+    badgeOffset += 13;
+  }
+  if (tank.speedBoost) drawPowerBadge(ctx, tank.x, badgeY + badgeOffset,
     'speed', 0, Math.max(0, tank.speedUntil - simTime));
 }
 
@@ -711,11 +737,17 @@ function drawTanksPreview(canvas, sizeName = 'classic', playerCount = 2, botCoun
   const mazePlayers = options.survival ? playerCount + MAX_SURVIVAL_BOTS : totalPlayers;
   const maze = createMaze(sizeName, 0x54a91c3d, mazePlayers);
   drawBoard(ctx, maze);
-  const botPaletteIndex = PALETTES.findIndex((_, index) => !humanColorIndices.slice(0, playerCount).includes(index));
+  const largeMatchBlueBots = totalPlayers > 8;
+  const bluePaletteIndex = PALETTES.findIndex((palette) => palette.name === 'Blue');
+  const botPaletteIndex = largeMatchBlueBots ? bluePaletteIndex
+    : PALETTES.findIndex((_, index) => !humanColorIndices.slice(0, playerCount).includes(index));
   const teamPaletteIndices = options.teamMode
-    ? resolveTeamPaletteIndices(options.teamCount, humanColorIndices) : [];
+    ? resolveTeamPaletteIndices(options.teamCount, humanColorIndices).map((paletteIndex, index) =>
+      largeMatchBlueBots && index > 0 ? bluePaletteIndex : paletteIndex)
+    : [];
   createTanks(maze, totalPlayers, playerCount, humanColorIndices,
-    { ...options, teamPaletteIndices, botPaletteIndex: Math.max(0, botPaletteIndex) })
+    { ...options, teamPaletteIndices, botPaletteIndex: Math.max(0, botPaletteIndex), largeMatchBlueBots,
+      bluePaletteIndex: Math.max(0, bluePaletteIndex) })
     .forEach((tank) => drawTank(ctx, tank));
 }
 
@@ -992,12 +1024,12 @@ function rocketAimPoint(target, side = 1) {
 
 function traceLaserPath(tank, maze) {
   let angle = tank.angle;
-  let remaining = Math.hypot(WIDTH, HEIGHT) * 1.25;
+  let remaining = Math.hypot(WIDTH, HEIGHT) * 2.8;
   const radius = 3.2;
   let x = tank.x + Math.cos(angle) * (tank.radius + radius + 1);
   let y = tank.y + Math.sin(angle) * (tank.radius + radius + 1);
   const points = [{ x, y }];
-  for (let bounce = 0; bounce < 4 && remaining > 1; bounce += 1) {
+  for (let bounce = 0; bounce < 8 && remaining > 1; bounce += 1) {
     const dx = Math.cos(angle) * remaining;
     const dy = Math.sin(angle) * remaining;
     const hit = findWallHit({ x, y, radius }, dx, dy, maze);
@@ -1015,6 +1047,11 @@ function traceLaserPath(tank, maze) {
       vx - 2 * (vx * hit.nx + vy * hit.ny) * hit.nx);
   }
   return points;
+}
+
+function survivalBotsForWave(wave, humanPlayerCount) {
+  const scaledWave = humanPlayerCount === 1 ? wave + 1 : humanPlayerCount * wave;
+  return Math.min(Math.max(2, scaledWave), MAX_SURVIVAL_BOTS);
 }
 
 function laserPathLength(points) {
@@ -1171,7 +1208,10 @@ function fire(tank, player, bullets, simTime, tanks, maze) {
   const botSprayShot = Boolean(tank.isBot && tank.bot?.sprayShotsLeft > 0 && !power);
   bullets.push(makeBullet(tank, player, tank.angle, simTime, { weapon: power || 'normal' }));
   finishShot(power === 'rapid' ? .17 : .34);
-  if (power === 'rapid' && tank.ammo === 0) consumeShotPower();
+  if (power === 'rapid') {
+    tank.powerUses = Math.max(0, tank.powerUses - 1);
+    if (tank.powerUses === 0) consumeShotPower();
+  }
   if (botSprayShot) {
     tank.bot.sprayShotsLeft -= 1;
     tank.bot.sprayIndex += 1;
@@ -1290,16 +1330,22 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const teamSize = teamMode && Number(gameOptions.teamSize) === 3 ? 3 : 2;
   const teamCount = teamMode ? (teamSize === 2 ? DUO_TEAM_COUNT : TRIO_TEAM_COUNT) : 0;
   humanPlayerCount = Math.max(1, Math.min(teamMode ? teamSize : 3, Number(humanPlayerCount) || 2));
-  botCount = survivalMode ? humanPlayerCount
+  botCount = survivalMode ? survivalBotsForWave(1, humanPlayerCount)
     : teamMode ? teamCount * teamSize - humanPlayerCount
       : Math.max(0, Math.min(MAX_BOTS, Number(botCount) || 0));
   if (!survivalMode && !teamMode && humanPlayerCount === 1 && botCount === 0) botCount = 1;
   let playerCount = humanPlayerCount + botCount;
-  const teamPaletteIndices = teamMode ? resolveTeamPaletteIndices(teamCount, humanColorIndices) : [];
+  const bluePaletteIndex = Math.max(0, PALETTES.findIndex((palette) => palette.name === 'Blue'));
+  const largeMatchBlueBots = playerCount > 8;
+  const teamPaletteIndices = teamMode ? resolveTeamPaletteIndices(teamCount, humanColorIndices).map((paletteIndex, index) =>
+    largeMatchBlueBots && index > 0 ? bluePaletteIndex : paletteIndex) : [];
   let paletteIndices = teamMode
     ? Array.from({ length: playerCount }, (_, index) => teamPaletteIndices[Math.floor(index / teamSize)])
     : resolvePaletteIndices(playerCount, humanPlayerCount, humanColorIndices);
-  const botPaletteIndex = Math.max(0, PALETTES.findIndex((_, index) => !humanColorIndices.slice(0, humanPlayerCount).includes(index)));
+  if (largeMatchBlueBots && !teamMode) {
+    paletteIndices = paletteIndices.map((paletteIndex, index) => index < humanPlayerCount ? paletteIndex : bluePaletteIndex);
+  }
+  const regularBotPaletteIndex = Math.max(0, PALETTES.findIndex((_, index) => !humanColorIndices.slice(0, humanPlayerCount).includes(index)));
   const mapPlayerCount = survivalMode ? humanPlayerCount + MAX_SURVIVAL_BOTS : playerCount;
   const defaultControlIds = ['wasd', 'arrows', 'mouse'];
   const assignedControlIds = Array.from({ length: humanPlayerCount }, (_, index) => (
@@ -1380,13 +1426,16 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const scoreNodes = Array.from(root.querySelectorAll('.tanks-player-score'));
   const keys = new Set();
   let tanks = createTanks(maze, playerCount, humanPlayerCount, humanColorIndices,
-    { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices, botPaletteIndex });
+    { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices,
+      botPaletteIndex: largeMatchBlueBots ? bluePaletteIndex : regularBotPaletteIndex,
+      largeMatchBlueBots, bluePaletteIndex });
   let mouseTarget = { x: tanks[0].x, y: tanks[0].y };
   let mouseDown = false;
   let bullets = [];
   let powerups = [];
   let particles = [];
   let explosions = [];
+  const teamAttackOrders = new Map();
   let scores = survivalMode ? [0] : Array(teamMode ? teamCount : playerCount).fill(0);
   let survivalWave = 1;
   let survivalKills = 0;
@@ -1429,8 +1478,11 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function beginRound() {
+    teamAttackOrders.clear();
     tanks = createTanks(maze, playerCount, humanPlayerCount, humanColorIndices,
-      { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices, botPaletteIndex });
+      { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices,
+        botPaletteIndex: playerCount > 8 ? bluePaletteIndex : regularBotPaletteIndex,
+        largeMatchBlueBots: playerCount > 8, bluePaletteIndex });
     if (!controls.some((profile) => profile.mouse)) mouseTarget = { x: tanks[0].x, y: tanks[0].y };
     else mouseDown = false;
     bullets = [];
@@ -1453,7 +1505,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   function beginNextSurvivalWave() {
     survivalWave += 1;
-    botCount = Math.min(humanPlayerCount * survivalWave, MAX_SURVIVAL_BOTS);
+    botCount = survivalBotsForWave(survivalWave, humanPlayerCount);
     playerCount = humanPlayerCount + botCount;
     paletteIndices = resolvePaletteIndices(playerCount, humanPlayerCount, humanColorIndices);
     updateScore();
@@ -1465,7 +1517,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (survivalMode) {
       survivalWave = 1;
       survivalKills = 0;
-      botCount = humanPlayerCount;
+      botCount = survivalBotsForWave(survivalWave, humanPlayerCount);
       playerCount = humanPlayerCount + botCount;
       paletteIndices = resolvePaletteIndices(playerCount, humanPlayerCount, humanColorIndices);
       maze = createMaze(sizeName, Math.random() * 0xffffffff, mapPlayerCount);
@@ -1489,6 +1541,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     victim.vx = 0;
     victim.vy = 0;
     victim.power = null;
+    victim.shieldCharges = 0;
     victim.powerQueue = [];
     const palette = PALETTES[victim.paletteIndex];
     const weapon = cause.weapon || 'normal';
@@ -1590,8 +1643,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   function spawnPowerup() {
     const candidates = [];
+    const occupiedCells = new Set(powerups.map((powerup) => `${powerup.col},${powerup.row}`));
     for (let row = 1; row < maze.rows - 1; row += 1) {
       for (let col = 1; col < maze.cols - 1; col += 1) {
+        if (occupiedCells.has(`${col},${row}`)) continue;
         const x = maze.left + (col + .5) * maze.cell;
         const y = maze.top + (row + .5) * maze.cell;
         const nearTank = tanks.some((tank) => !tank.exploding && Math.hypot(tank.x - x, tank.y - y) < maze.cell * 1.4);
@@ -1600,13 +1655,17 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     }
     if (!candidates.length) {
       for (let row = 0; row < maze.rows; row += 1) {
-        for (let col = 0; col < maze.cols; col += 1) candidates.push({
-          col, row,
-          x: maze.left + (col + .5) * maze.cell,
-          y: maze.top + (row + .5) * maze.cell
-        });
+        for (let col = 0; col < maze.cols; col += 1) {
+          if (occupiedCells.has(`${col},${row}`)) continue;
+          candidates.push({
+            col, row,
+            x: maze.left + (col + .5) * maze.cell,
+            y: maze.top + (row + .5) * maze.cell
+          });
+        }
       }
     }
+    if (!candidates.length) return;
     const cell = candidates[Math.floor(Math.random() * candidates.length)];
     const types = Object.keys(POWERS);
     powerups.push({
@@ -1620,8 +1679,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     powerups = powerups.filter((powerup) => {
       const tankIndex = tanks.findIndex((tank) => !tank.exploding
         && (powerup.type === 'speed' ? !tank.speedBoost
-          : (powerup.type === 'shield' && tank.power === 'shield')
-            || (!tank.power || tank.powerQueue.length < MAX_POWER_QUEUE))
+          : powerup.type === 'shield' || (!tank.power || tank.powerQueue.length < MAX_POWER_QUEUE))
         && Math.hypot(tank.x - powerup.x, tank.y - powerup.y) < tank.radius + 14);
       if (tankIndex < 0) return true;
       const tank = tanks[tankIndex];
@@ -1887,17 +1945,50 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       distance: routeDistance(tank.x, tank.y, other.x, other.y) * randomBetween(.94, 1.08)
     })).filter((candidate) => candidate.index !== index && !candidate.tank.exploding
       && !(tank.teamId && candidate.tank.teamId === tank.teamId)).sort((a, b) => a.distance - b.distance);
-    const nearestEnemy = enemies[0];
+    let nearestEnemy = enemies[0];
+    if (teamMode && tank.teamId) {
+      const squad = tanks.filter((other) => other.isBot && !other.exploding && other.teamId === tank.teamId);
+      if (squad.length >= 2) {
+        const squadCenter = squad.reduce((center, member) => ({ x: center.x + member.x / squad.length,
+          y: center.y + member.y / squad.length }), { x: 0, y: 0 });
+        const closestToSquad = enemies.slice().sort((a, b) => (
+          Math.hypot(a.tank.x - squadCenter.x, a.tank.y - squadCenter.y)
+          - Math.hypot(b.tank.x - squadCenter.x, b.tank.y - squadCenter.y)
+        ))[0];
+        let order = teamAttackOrders.get(tank.teamId);
+        let orderedEnemy = order ? enemies.find((candidate) => candidate.index === order.targetIndex) : null;
+        const nearestDistance = closestToSquad
+          ? Math.hypot(closestToSquad.tank.x - squadCenter.x, closestToSquad.tank.y - squadCenter.y)
+          : Infinity;
+        const orderedDistance = orderedEnemy
+          ? Math.hypot(orderedEnemy.tank.x - squadCenter.x, orderedEnemy.tank.y - squadCenter.y)
+          : Infinity;
+        if (!orderedEnemy || orderedDistance > Math.max(maze.cell * 2.1, nearestDistance * 1.6)) {
+          order = closestToSquad ? { targetIndex: closestToSquad.index } : null;
+          if (order) teamAttackOrders.set(tank.teamId, order);
+          else teamAttackOrders.delete(tank.teamId);
+          orderedEnemy = order ? enemies.find((candidate) => candidate.index === order.targetIndex) : null;
+        }
+        if (orderedEnemy) nearestEnemy = orderedEnemy;
+      }
+    }
     let target = nearestEnemy ? {
       kind: 'enemy', index: nearestEnemy.index,
       x: nearestEnemy.tank.x, y: nearestEnemy.tank.y,
       distance: nearestEnemy.distance
     } : null;
 
+    const reservedPowerupCells = new Set(tanks.flatMap((other, otherIndex) => {
+      if (otherIndex === index || !other.isBot || other.exploding || !other.bot?.targetPowerup) return [];
+      const targetCell = other.bot.targetPowerup;
+      const stillAvailable = powerups.some((powerup) => powerup.col === targetCell.col && powerup.row === targetCell.row);
+      return stillAvailable ? [`${targetCell.col},${targetCell.row}`] : [];
+    }));
     const currentPower = brain.targetPowerup
       ? powerups.find((powerup) => powerup.col === brain.targetPowerup.col && powerup.row === brain.targetPowerup.row)
       : null;
     const powerOptions = powerups.map((powerup) => {
+      if (reservedPowerupCells.has(`${powerup.col},${powerup.row}`)) return null;
       if (powerup.type === 'speed' && tank.speedBoost) return null;
       const start = mazeCellAt(maze, tank.x, tank.y);
       const end = mazeCellAt(maze, powerup.x, powerup.y);
@@ -1915,7 +2006,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const selectedPower = (powerOptions.find((option) => option.powerup === currentPower && option.risk < 2)
       || powerOptions.sort((a, b) => a.cost - b.cost)[0]);
     const powerRouteAvailable = Boolean(selectedPower && (selectedPower.powerup.type === 'speed'
-      || !tank.power || tank.powerQueue.length < MAX_POWER_QUEUE));
+      ? !tank.speedBoost
+      : selectedPower.powerup.type === 'shield' || !tank.power || tank.powerQueue.length < MAX_POWER_QUEUE));
     const powerRouteUnsafe = Boolean(powerRouteAvailable && selectedPower.risk >= 2);
 
     if (brain.planMode === 'powerup' && (!powerRouteAvailable || powerRouteUnsafe)) brain.planUntil = 0;
@@ -1954,6 +2046,18 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   function updateBot(tank, index, dt) {
     const brain = tank.bot;
+    if (brain.targetKind === 'powerup' && brain.targetPowerup) {
+      const { col, row } = brain.targetPowerup;
+      const available = powerups.some((powerup) => powerup.col === col && powerup.row === row);
+      const claimedByEarlierBot = tanks.some((other, otherIndex) => otherIndex < index
+        && other.isBot && !other.exploding && other.bot?.targetPowerup?.col === col
+        && other.bot?.targetPowerup?.row === row
+        && powerups.some((powerup) => powerup.col === col && powerup.row === row));
+      if (!available || claimedByEarlierBot) {
+        refreshBotTarget(tank, index);
+        brain.thinkIn = randomBetween(.16, .29);
+      }
+    }
     const decisionDue = brain.thinkIn <= 0;
     brain.thinkIn -= dt;
     brain.fireCheckIn -= dt;
@@ -1979,6 +2083,17 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       if (brain.attackStyleIn <= 0) {
       brain.attackStyle = Math.random() < .62 ? 'orbit' : 'approach';
         brain.attackStyleIn = randomBetween(1.5, 3.4);
+      }
+    }
+
+    if (teamMode && tank.teamId && brain.planMode === 'enemy') {
+      const order = teamAttackOrders.get(tank.teamId);
+      const sharedTarget = order ? tanks[order.targetIndex] : null;
+      if (sharedTarget && !sharedTarget.exploding && sharedTarget.teamId !== tank.teamId) {
+        brain.targetKind = 'enemy';
+        brain.targetPlayer = order.targetIndex;
+        brain.targetPoint = { x: sharedTarget.x, y: sharedTarget.y };
+        brain.targetPowerup = null;
       }
     }
 
@@ -2101,7 +2216,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       .filter(({ tank, index, distance }) => index !== bullet.owner && !tank.exploding
         && !(tanks[bullet.owner]?.teamId && tank.teamId === tanks[bullet.owner].teamId) && distance < 58)
       .sort((a, b) => a.distance - b.distance)[0];
-    if (victim?.tank.power === 'shield') {
+    if ((victim?.tank.shieldCharges || 0) > 0) {
       consumeShield(victim.tank);
       addShieldBreak(victim.tank);
       return null;
@@ -2157,11 +2272,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function consumeShield(tank) {
-    if (tank.power === 'shield' && tank.shieldCharges > 0) {
-      tank.shieldCharges -= 1;
-      return;
-    }
-    activateQueuedPower(tank);
+    tank.shieldCharges = Math.max(0, (tank.shieldCharges || 0) - 1);
   }
 
   function rememberLaserSegment(bullet, dx, dy) {
@@ -2225,7 +2336,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       if (target && (!wall || target.time < wall.time - 1e-7)) {
         const victim = tanks[target.index];
         rememberLaserSegment(bullet, dx * target.time, dy * target.time);
-        if (victim.power === 'shield') {
+        if ((victim.shieldCharges || 0) > 0) {
           if (bullet.rangeRemaining !== null) {
             bullet.rangeRemaining = Math.max(0, bullet.rangeRemaining - Math.hypot(dx * target.time, dy * target.time));
           }
@@ -2353,9 +2464,6 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       if (tank.reloadTimer > 0) {
         tank.reloadTimer = Math.max(0, tank.reloadTimer - dt);
         if (tank.reloadTimer === 0) tank.ammo = MAGAZINE_SIZE;
-      }
-      if (tank.power === 'shield' && simTime >= tank.powerUntil) {
-        consumeShield(tank);
       }
       const profile = tank.isBot ? null : controls[index];
       const botInput = tank.isBot ? updateBot(tank, index, dt) : null;

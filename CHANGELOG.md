@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.14.1
+
+- Extended the Tanks laser’s range and matching trajectory preview.
+- Survival now starts with at least two bots; later waves continue scaling with the human team.
+- Made Shields passive, so shield charges remain while another power-up is active. Rapid Fire lasts 12 shots across two magazines, and newly collected weapons take priority over queued Rapid Fire.
+- Reserved each power-up target for one bot at a time. Bot teammates in Teams coordinate on a shared enemy and reconsider if that target is much farther away than another.
+- In matches with more than eight players, bots use blue tanks while human players keep their selected colors.
+
 ## 1.14.0
 
 - Improved Golf rolling with slope-correct gravity and speed-based turf drag, so the ball carries across hills and settles on flatter ground.

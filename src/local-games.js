@@ -18,7 +18,7 @@ function drawTanksSetupPreview() {
   const survival = selectedTanksMode === 'survival';
   const teamMode = selectedTanksMode === 'teams';
   const teamCount = 4;
-  const previewBots = survival ? selectedTanksPlayerCount
+  const previewBots = survival ? Math.max(2, selectedTanksPlayerCount)
     : teamMode ? teamCount * selectedTeamSize - selectedTanksPlayerCount
       : selectedBotCount;
   drawTanksPreview($('tanksPreviewCanvas'), 'tiny', selectedTanksPlayerCount,
