@@ -76,8 +76,16 @@
           <div id="tanksModeOptions" class="tanks-mode-options" role="group" aria-label="Choose Tanks mode">
             <button type="button" class="tanks-mode-button selected" data-tanks-mode="battle" aria-pressed="true">BATTLE</button>
             <button type="button" class="tanks-mode-button" data-tanks-mode="survival" aria-pressed="false">SURVIVAL</button>
+            <button type="button" class="tanks-mode-button" data-tanks-mode="teams" aria-pressed="false">TEAMS</button>
           </div>
           <div id="survivalSummary" class="survival-summary is-hidden"><span class="setting-title">SURVIVAL</span><strong>Face harder waves each round.</strong><b id="survivalRecord">BEST · WAVE 0</b></div>
+          <div id="teamsSetup" class="teams-setup is-hidden">
+            <div id="teamFormatOptions" class="team-format-options" role="group" aria-label="Choose team format">
+              <button class="tanks-size-button selected" type="button" data-team-size="2" aria-pressed="true">DUOS</button>
+              <button class="tanks-size-button" type="button" data-team-size="3" aria-pressed="false">TRIOS</button>
+            </div>
+            <p id="teamModeHint" class="team-mode-hint">8 teams of 2. Bots fill open teammate spots.</p>
+          </div>
           <div id="tanksPlayerSetting" class="tanks-player-setting">
             <span class="setting-title">PLAYERS</span>
             <div id="tanksPlayerOptions" class="tanks-player-options" role="group" aria-label="Choose player count">
@@ -89,14 +97,8 @@
           <div id="tanksBotSetting" class="tanks-bot-setting">
             <div class="tanks-bot-heading">
               <span class="setting-title">BOT PLAYERS</span>
-              <button id="tanksAddBots" class="tanks-bot-add-button" type="button" aria-expanded="false">+ ADD BOTS</button>
-            </div>
-            <div id="tanksBotOptions" class="tanks-bot-options is-hidden" role="group" aria-label="Choose bot count">
-              <button class="tanks-size-button selected" type="button" data-bots="0" aria-pressed="true">NONE</button>
-              <button class="tanks-size-button" type="button" data-bots="1" aria-pressed="false">1</button>
-              <button class="tanks-size-button" type="button" data-bots="2" aria-pressed="false">2</button>
-              <button class="tanks-size-button" type="button" data-bots="3" aria-pressed="false">3</button>
-              <button class="tanks-size-button" type="button" data-bots="4" aria-pressed="false">4</button>
+              <label class="tanks-bot-count-label" for="tanksBotCount">COUNT</label>
+              <input id="tanksBotCount" class="tanks-bot-count-input" type="number" min="0" max="24" step="1" value="0" inputmode="numeric" aria-label="Number of bots, from 0 to 24">
             </div>
           </div>
           <div class="tanks-control-list" role="group" aria-label="Choose each player's controls">

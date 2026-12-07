@@ -7,6 +7,7 @@ let selectedGame = 'timebomb';
 let selectedTanksMode = 'battle';
 let selectedTanksPlayerCount = 2;
 let selectedBotCount = 0;
+let selectedTeamSize = 2;
 const selectedTankColors = [0, 1, 2];
 const defaultControlIds = ['wasd', 'arrows', 'mouse'];
 const selectedControlIds = [...defaultControlIds];
@@ -15,8 +16,13 @@ let activeGame = null;
 
 function drawTanksSetupPreview() {
   const survival = selectedTanksMode === 'survival';
+  const teamMode = selectedTanksMode === 'teams';
+  const teamCount = selectedTeamSize === 2 ? 8 : 6;
+  const previewBots = survival ? selectedTanksPlayerCount
+    : teamMode ? teamCount * selectedTeamSize - selectedTanksPlayerCount
+      : selectedBotCount;
   drawTanksPreview($('tanksPreviewCanvas'), 'tiny', selectedTanksPlayerCount,
-    survival ? selectedTanksPlayerCount : selectedBotCount, selectedTankColors, { survival });
+    previewBots, selectedTankColors, { survival, teamMode, teamSize: selectedTeamSize, teamCount });
 }
 
 const SURVIVAL_RECORDS_KEY = 'airplane.tanks.survival.highscores.v1';
@@ -57,43 +63,78 @@ function selectGame(id) {
   $('mapSetting').classList.toggle('is-hidden', id !== 'timebomb');
   $('tanksSettings').classList.toggle('is-hidden', !tanksMode);
   $('survivalSummary').classList.toggle('is-hidden', !tanksMode || selectedTanksMode !== 'survival');
+  $('teamsSetup').classList.toggle('is-hidden', !tanksMode || selectedTanksMode !== 'teams');
   $('golfSummary').classList.toggle('is-hidden', !golfMode);
-  $('tanksBotSetting').classList.toggle('is-hidden', !tanksMode || selectedTanksMode === 'survival');
-  $('startButton').innerHTML = tanksMode && selectedTanksMode === 'survival' ? 'PLAY SURVIVAL <span>↗</span>'
+  $('tanksBotSetting').classList.toggle('is-hidden', !tanksMode || selectedTanksMode !== 'battle');
+  $('tanksIntro').classList.toggle('is-hidden', !tanksMode || selectedTanksMode !== 'battle');
+  $('tanksPlayerSetting').querySelector('.setting-title').textContent = selectedTanksMode === 'teams' ? 'YOUR TEAM' : 'PLAYERS';
+  $('startButton').innerHTML = tanksMode
+    ? selectedTanksMode === 'survival' ? 'PLAY SURVIVAL <span>↗</span>'
+      : selectedTanksMode === 'teams' ? `PLAY ${selectedTeamSize === 2 ? 'DUOS' : 'TRIOS'} <span>↗</span>`
+        : 'PLAY <span>↗</span>'
     : golfMode ? 'PLAY GOLF <span>↗</span>' : 'PLAY <span>↗</span>';
-  if (tanksMode) drawTanksSetupPreview();
+  refreshPlayerOptions();
+  refreshTeamFormat();
+  if (tanksMode) refreshBotOptions();
   if (golfMode) drawGolfPreview($('golfPreviewCanvas'));
   refreshSurvivalRecord();
   refreshGolfRecord();
 }
 
 function refreshBotOptions() {
-  selectedBotCount = Math.max(selectedTanksPlayerCount === 1 ? 1 : 0, selectedBotCount);
-  $('tanksAddBots').textContent = selectedBotCount ? 'BOTS: ' + selectedBotCount : '+ ADD BOTS';
-  $('tanksBotOptions').querySelectorAll('[data-bots]').forEach((button) => {
-    const count = Number(button.dataset.bots);
-    const unavailable = count === 0 && selectedTanksPlayerCount === 1;
-    button.disabled = unavailable;
-    const selected = count === selectedBotCount;
-    button.classList.toggle('selected', selected);
-    button.setAttribute('aria-pressed', String(selected));
-  });
+  const minimum = selectedTanksMode === 'battle' && selectedTanksPlayerCount === 1 ? 1 : 0;
+  selectedBotCount = Math.max(minimum, Math.min(24, Math.trunc(Number(selectedBotCount) || 0)));
+  $('tanksBotCount').min = String(minimum);
+  $('tanksBotCount').value = String(selectedBotCount);
   drawTanksSetupPreview();
 }
 
 function selectTanksMode(mode) {
-  selectedTanksMode = mode === 'survival' ? 'survival' : 'battle';
+  selectedTanksMode = ['survival', 'teams'].includes(mode) ? mode : 'battle';
   $('tanksModeOptions').querySelectorAll('[data-tanks-mode]').forEach((button) => {
     const selected = button.dataset.tanksMode === selectedTanksMode;
     button.classList.toggle('selected', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
-  $('tanksIntro').classList.toggle('is-hidden', selectedTanksMode === 'survival');
+  $('tanksIntro').classList.toggle('is-hidden', selectedTanksMode !== 'battle');
   $('survivalSummary').classList.toggle('is-hidden', selectedTanksMode !== 'survival');
-  $('tanksBotSetting').classList.toggle('is-hidden', selectedTanksMode === 'survival');
-  $('startButton').innerHTML = selectedTanksMode === 'survival' ? 'PLAY SURVIVAL <span>↗</span>' : 'PLAY <span>↗</span>';
+  $('teamsSetup').classList.toggle('is-hidden', selectedTanksMode !== 'teams');
+  $('tanksBotSetting').classList.toggle('is-hidden', selectedTanksMode !== 'battle');
+  $('tanksPlayerSetting').querySelector('.setting-title').textContent = selectedTanksMode === 'teams' ? 'YOUR TEAM' : 'PLAYERS';
+  $('startButton').innerHTML = selectedTanksMode === 'survival' ? 'PLAY SURVIVAL <span>↗</span>'
+    : selectedTanksMode === 'teams' ? `PLAY ${selectedTeamSize === 2 ? 'DUOS' : 'TRIOS'} <span>↗</span>`
+      : 'PLAY <span>↗</span>';
+  refreshPlayerOptions();
+  refreshTeamFormat();
+  refreshBotOptions();
+  refreshColorPickers();
   refreshSurvivalRecord();
   drawTanksSetupPreview();
+}
+
+function refreshPlayerOptions() {
+  const maxPlayers = selectedTanksMode === 'teams' ? selectedTeamSize : 3;
+  selectedTanksPlayerCount = Math.min(selectedTanksPlayerCount, maxPlayers);
+  $('tanksPlayerOptions').querySelectorAll('[data-count]').forEach((button) => {
+    const count = Number(button.dataset.count);
+    const selected = count === selectedTanksPlayerCount;
+    button.disabled = count > maxPlayers;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  document.querySelector('[data-third-player]').classList.toggle('is-hidden', selectedTanksPlayerCount < 3);
+  refreshControlOptions();
+}
+
+function refreshTeamFormat() {
+  $('teamFormatOptions').querySelectorAll('[data-team-size]').forEach((button) => {
+    const selected = Number(button.dataset.teamSize) === selectedTeamSize;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  $('teamModeHint').textContent = selectedTeamSize === 2
+    ? '8 teams of 2. Bots fill open teammate spots.'
+    : '6 teams of 3. Bots fill open teammate spots.';
 }
 
 function refreshColorPickers() {
@@ -110,23 +151,37 @@ function refreshColorPickers() {
       picker.addEventListener('change', () => {
         const colorIndex = Number(picker.value);
         const previousColor = selectedTankColors[playerIndex];
-        const duplicatePlayer = selectedTankColors.findIndex((value, index) => index !== playerIndex && value === colorIndex);
+        const duplicatePlayer = selectedTanksMode === 'teams' ? -1
+          : selectedTankColors.findIndex((value, index) => index !== playerIndex && value === colorIndex);
         if (duplicatePlayer >= 0) {
           picker.value = String(previousColor);
           return;
         }
         selectedTankColors[playerIndex] = colorIndex;
+        if (selectedTanksMode === 'teams' && playerIndex === 0) {
+          const used = new Set([colorIndex]);
+          for (let index = 1; index < selectedTankColors.length; index += 1) {
+            if (used.has(selectedTankColors[index])) {
+              const available = PALETTES.findIndex((_, candidate) => !used.has(candidate));
+              selectedTankColors[index] = Math.max(0, available);
+            }
+            used.add(selectedTankColors[index]);
+          }
+        }
         refreshColorPickers();
         drawTanksSetupPreview();
       });
     }
     picker.querySelectorAll('option').forEach((option) => {
       const colorIndex = Number(option.value);
-      option.disabled = selectedTankColors.some((value, index) => index !== playerIndex && value === colorIndex);
+      option.disabled = selectedTanksMode !== 'teams'
+        && selectedTankColors.some((value, index) => index !== playerIndex && value === colorIndex);
     });
-    picker.value = String(selectedTankColors[playerIndex]);
+    picker.disabled = selectedTanksMode === 'teams' && playerIndex > 0;
+    const shownColor = selectedTanksMode === 'teams' ? selectedTankColors[0] : selectedTankColors[playerIndex];
+    picker.value = String(shownColor);
     const chip = picker.closest('.tanks-color-picker').querySelector('.tanks-color-chip');
-    chip.style.setProperty('--tank-color', PALETTES[selectedTankColors[playerIndex]].base);
+    chip.style.setProperty('--tank-color', PALETTES[shownColor].base);
   });
 }
 
@@ -147,35 +202,45 @@ function returnToSetup() {
 
 function startCurrent() {
   if (selectedGame === 'timebomb') return false;
-  const requestedMode = selectedGame === 'tanks' ? `tanks-${selectedTanksMode}` : selectedGame;
+  if (selectedGame === 'tanks' && selectedTanksMode === 'battle') refreshBotOptions();
+  const requestedMode = selectedGame === 'tanks'
+    ? `tanks-${selectedTanksMode}${selectedTanksMode === 'teams' ? `-${selectedTeamSize}` : ''}`
+    : selectedGame;
   if (activeMode === requestedMode && activeGame) return true;
   activeGame?.destroy?.();
   activeMode = requestedMode;
   $('setupScreen').classList.add('is-hidden');
   $('gameScreen').classList.add('is-hidden');
   $('otherGameScreen').classList.remove('is-hidden');
-  $('otherGameTitle').textContent = selectedGame === 'tanks' && selectedTanksMode === 'survival' ? 'SURVIVAL' : modeNames[selectedGame];
+  $('otherGameTitle').textContent = selectedGame === 'tanks'
+    ? selectedTanksMode === 'survival' ? 'SURVIVAL'
+      : selectedTanksMode === 'teams' ? selectedTeamSize === 2 ? 'DUOS' : 'TRIOS'
+        : 'TANKS'
+    : modeNames[selectedGame];
   $('otherGameMount').replaceChildren();
   window.airplane?.setFullscreen(true);
   activeGame = selectedGame === 'golf'
     ? startGolfGame($('otherGameMount'))
     : startTanksGame($('otherGameMount'), 'tiny', selectedTanksPlayerCount, selectedControlIds,
-      selectedTanksMode === 'survival' ? selectedTanksPlayerCount : selectedBotCount, selectedTankColors,
-      { mode: selectedTanksMode });
+      selectedTanksMode === 'survival' ? selectedTanksPlayerCount : selectedTanksMode === 'teams' ? 0 : selectedBotCount, selectedTankColors,
+      { mode: selectedTanksMode, teamSize: selectedTeamSize });
   return true;
 }
 
 $('gameModeMenu').querySelectorAll('[data-game]').forEach((item) => item.addEventListener('click', () => selectGame(item.dataset.game)));
 $('tanksModeOptions').querySelectorAll('[data-tanks-mode]').forEach((button) => button.addEventListener('click', () => selectTanksMode(button.dataset.tanksMode)));
+$('teamFormatOptions').querySelectorAll('[data-team-size]').forEach((button) => button.addEventListener('click', () => {
+  selectedTeamSize = Number(button.dataset.teamSize) === 3 ? 3 : 2;
+  refreshTeamFormat();
+  refreshPlayerOptions();
+  refreshColorPickers();
+  $('startButton').innerHTML = `PLAY ${selectedTeamSize === 2 ? 'DUOS' : 'TRIOS'} <span>↗</span>`;
+  drawTanksSetupPreview();
+}));
 $('tanksPlayerOptions').querySelectorAll('[data-count]').forEach((item) => item.addEventListener('click', () => {
-  selectedTanksPlayerCount = Math.max(1, Math.min(3, Number(item.dataset.count) || 2));
-  if (selectedTanksPlayerCount === 1 && selectedBotCount === 0) selectedBotCount = 1;
-  $('tanksPlayerOptions').querySelectorAll('[data-count]').forEach((button) => {
-    const selected = Number(button.dataset.count) === selectedTanksPlayerCount;
-    button.classList.toggle('selected', selected);
-    button.setAttribute('aria-pressed', String(selected));
-  });
-  document.querySelector('[data-third-player]').classList.toggle('is-hidden', selectedTanksPlayerCount < 3);
+  const maxPlayers = selectedTanksMode === 'teams' ? selectedTeamSize : 3;
+  selectedTanksPlayerCount = Math.max(1, Math.min(maxPlayers, Number(item.dataset.count) || 2));
+  refreshPlayerOptions();
   const selects = Array.from($('tanksSettings').querySelectorAll('[data-player-control]'));
   const used = new Set();
   for (let index = 0; index < selectedTanksPlayerCount; index += 1) {
@@ -192,20 +257,16 @@ $('tanksPlayerOptions').querySelectorAll('[data-count]').forEach((item) => item.
   refreshSurvivalRecord();
 }));
 
-$('tanksAddBots').addEventListener('click', () => {
-  const options = $('tanksBotOptions');
-  const opening = options.classList.contains('is-hidden');
-  options.classList.toggle('is-hidden', !opening);
-  $('tanksAddBots').setAttribute('aria-expanded', String(opening));
-  if (opening && selectedBotCount === 0) {
-    selectedBotCount = 1;
-    refreshBotOptions();
-  }
+$('tanksBotCount').addEventListener('input', () => {
+  const input = $('tanksBotCount');
+  if (!input.value) return;
+  const minimum = selectedTanksPlayerCount === 1 ? 1 : 0;
+  const parsed = Number(input.value);
+  if (!Number.isFinite(parsed)) return;
+  selectedBotCount = Math.max(minimum, Math.min(24, Math.trunc(parsed)));
+  drawTanksSetupPreview();
 });
-$('tanksBotOptions').querySelectorAll('[data-bots]').forEach((button) => button.addEventListener('click', () => {
-  selectedBotCount = Math.max(0, Math.min(4, Number(button.dataset.bots) || 0));
-  refreshBotOptions();
-}));
+$('tanksBotCount').addEventListener('change', refreshBotOptions);
 
 function refreshControlOptions() {
   const selects = Array.from($('tanksSettings').querySelectorAll('[data-player-control]'));

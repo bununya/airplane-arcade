@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.13.0
+
+- Added a Teams tab with Duos (eight teams of two) and Trios (six teams of three). Choose one to three local players for your team; bots fill your open teammate spots. Teammates share a color and cannot damage each other, and teams spawn together at random points along the arena edge.
+- Raised the Survival wave cap to 24 bots and added a number field for up to 24 bots in Battle.
+
 ## 1.12.2
 
 - Speed boosts last eight seconds, show a countdown, leave a green exhaust trail, and keep fired bullets slightly faster than the boosted tank.

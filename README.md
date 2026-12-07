@@ -10,7 +10,7 @@ Pass the bomb by touching the other player before the timer runs out. Choose Fla
 
 ### Tanks
 
-Drive through a changing gray maze, ricochet shots off walls, and be the last tank standing. Choose Battle or co-op Survival on the Tanks page, play with one to three people, add up to four bots in Battle, and collect seven kinds of power-ups. The Tiny maze scales with the number of players.
+Drive through a changing gray maze, ricochet shots off walls, and be the last tank standing. Battle supports up to 24 bots, and Survival waves grow to 24 bots. Teams adds Duos (eight teams) and Trios (six teams); choose one to three local teammates and bots fill any open spots on your team. Teammates share colors and cannot damage each other. The Tiny maze scales with the number of players, and Tanks has seven kinds of power-ups.
 
 ### Golf
 
