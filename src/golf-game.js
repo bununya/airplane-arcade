@@ -45,16 +45,16 @@ function createCourse(holeNumber, random = Math.random) {
     const mix = index - low;
     return samples[low].y + (samples[high].y - samples[low].y) * mix;
   };
-  const cupX = 1450;
+  const cupX = 1340 + random() * 205;
   const baseCupY = flatY;
   const cupDepth = 118;
-  const cupHalfWidth = 34;
+  const cupHalfWidth = 27;
   const surfaceAt = baseSurfaceAt;
   const surfaceSamples = samples.map((point) => ({ x: point.x, y: surfaceAt(point.x) }));
 
   const clouds = [];
   for (let index = 0; index < 5; index += 1) {
-    clouds.push({ x: random() * WIDTH, y: 95 + random() * 210, width: 46 + random() * 60 });
+    clouds.push({ x: random() * WIDTH, y: 95 + random() * 210, width: 46 + random() * 60, speed: 5 + random() * 8 });
   }
   const windDirection = random() < .5 ? -1 : 1;
   const windStrength = Math.floor(random() * 4);
@@ -75,26 +75,30 @@ function createCourse(holeNumber, random = Math.random) {
 
 function drawSurface(ctx, course) {
   const drawBand = (offset, width, color) => {
-    ctx.beginPath();
-    let drawing = false;
-    course.samples.forEach((point) => {
-      const inCup = Math.abs(point.x - course.cup.x) < course.cup.halfWidth + 3;
-      if (inCup) { drawing = false; return; }
-      if (!drawing) { ctx.moveTo(point.x, point.y + offset); drawing = true; }
-      else ctx.lineTo(point.x, point.y + offset);
-    });
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.lineJoin = 'miter';
     ctx.lineCap = 'butt';
-    ctx.stroke();
+    const leftEdge = course.cup.x - course.cup.halfWidth;
+    const rightEdge = course.cup.x + course.cup.halfWidth;
+    const drawRun = (startX, endX, points) => {
+      ctx.beginPath();
+      ctx.moveTo(startX, course.surfaceAt(startX) + offset);
+      points.forEach((point) => ctx.lineTo(point.x, point.y + offset));
+      ctx.lineTo(endX, course.surfaceAt(endX) + offset);
+      ctx.stroke();
+    };
+    const firstX = course.samples[0].x;
+    const lastX = course.samples[course.samples.length - 1].x;
+    drawRun(firstX, leftEdge, course.samples.filter((point) => point.x > firstX && point.x < leftEdge));
+    drawRun(rightEdge, lastX, course.samples.filter((point) => point.x > rightEdge && point.x < lastX));
   };
   drawBand(32, 64, '#496536');
   drawBand(25, 50, '#62973c');
   drawBand(18, 36, '#9bcf49');
 }
 
-function drawCourse(ctx, course) {
+function drawCourse(ctx, course, flagSinkProgress = 0) {
   const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
   sky.addColorStop(0, '#72c9e1');
   sky.addColorStop(.68, '#addfec');
@@ -146,10 +150,16 @@ function drawCourse(ctx, course) {
   ctx.fillRect(x - course.cup.halfWidth + 7, rimY + 8, course.cup.halfWidth * 2 - 14, floorY - rimY - 10);
   ctx.fillStyle = '#43291d';
   ctx.fillRect(x - course.cup.halfWidth + 7, floorY - 10, course.cup.halfWidth * 2 - 14, 10);
+  const flagDrop = Math.max(0, Math.min(1, flagSinkProgress)) * 126;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, WIDTH, rimY); ctx.clip();
+  const flagBase = rimY - 3 + flagDrop;
+  const flagTop = rimY - 108 + flagDrop;
   ctx.strokeStyle = '#e7e2c4'; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(x, rimY - 3); ctx.lineTo(x, rimY - 108); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x, flagBase); ctx.lineTo(x, flagTop); ctx.stroke();
   ctx.fillStyle = '#f24c3d';
-  ctx.beginPath(); ctx.moveTo(x + 2, rimY - 106); ctx.lineTo(x + 55, rimY - 91); ctx.lineTo(x + 2, rimY - 76); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 2, flagTop + 2); ctx.lineTo(x + 55, flagTop + 17); ctx.lineTo(x + 2, flagTop + 32); ctx.closePath(); ctx.fill();
+  ctx.restore();
 
   ctx.fillStyle = '#5e7e43';
   ctx.beginPath(); ctx.ellipse(course.tee.x, course.tee.y + BALL_RADIUS + 7, 27, 5, 0, 0, TAU); ctx.fill();
@@ -205,6 +215,7 @@ export function startGolfGame(mount) {
   let notice = '';
   let noticeTimer = 0;
   let holeTransition = 0;
+  let flagSinkProgress = 0;
   let trailClock = 0;
   let dragStart = null;
   const particles = [];
@@ -225,6 +236,7 @@ export function startGolfGame(mount) {
     gameOver = false;
     trailClock = 0;
     holeTransition = 0;
+    flagSinkProgress = 0;
   }
 
   function resizeCanvas() {
@@ -339,18 +351,21 @@ export function startGolfGame(mount) {
     spawnBurst(course.cup.x, course.cup.y, '#8fc8e8', 24, 210, .9);
     ball.moving = false;
     holeTransition = 1.2;
+    flagSinkProgress = 0;
   }
 
   function tryCatchCup(fromX, toX, fromY, toY) {
     const { x, rimY, floorY, halfWidth } = course.cup;
-    const left = x - halfWidth - BALL_RADIUS;
-    const right = x + halfWidth + BALL_RADIUS;
+    const captureHalfWidth = halfWidth - 7 - BALL_RADIUS;
+    const left = x - captureHalfWidth;
+    const right = x + captureHalfWidth;
     const crossedMouth = Math.max(Math.min(fromX, toX), left) <= Math.min(Math.max(fromX, toX), right);
     if (!crossedMouth) return false;
     const dx = toX - fromX;
     const t = Math.abs(dx) > .001 ? Math.max(0, Math.min(1, (x - fromX) / dx)) : .5;
     const crossingY = fromY + (toY - fromY) * t;
-    const insideCaptureZone = crossingY >= rimY - 64 && crossingY <= floorY + BALL_RADIUS * 2;
+    const descendingIntoCup = ball.onGround || toY > fromY + .15;
+    const insideCaptureZone = descendingIntoCup && crossingY >= rimY - BALL_RADIUS && crossingY <= floorY + BALL_RADIUS;
     if (!insideCaptureZone) return false;
     ball.x = x;
     ball.y = rimY + 36;
@@ -374,7 +389,12 @@ export function startGolfGame(mount) {
   function update(dt) {
     noticeTimer = Math.max(0, noticeTimer - dt);
     updateParticles(dt);
+    course.clouds.forEach((cloud) => {
+      cloud.x += cloud.speed * dt;
+      if (cloud.x > WIDTH + cloud.width) cloud.x = -cloud.width;
+    });
     if (holeTransition > 0) {
+      flagSinkProgress = Math.min(1, flagSinkProgress + dt / .82);
       holeTransition -= dt;
       if (holeTransition <= 0) { holeNumber += 1; newHole(); }
     }
@@ -406,9 +426,16 @@ export function startGolfGame(mount) {
       if (!overCup && ball.y + BALL_RADIUS >= course.surfaceAt(ball.x)) {
         ball.y = course.surfaceAt(ball.x) - BALL_RADIUS;
         spawnBurst(ball.x, ball.y + BALL_RADIUS, '#b6d588', 8, 85, .6);
-        if (ball.vy > 150 && ball.bounces < 2) {
-          ball.vy = -ball.vy * .31;
-          ball.vx *= .88;
+        const slope = (course.surfaceAt(ball.x + 7) - course.surfaceAt(ball.x - 7)) / 14;
+        const normalLength = Math.hypot(slope, 1);
+        const normalX = slope / normalLength;
+        const normalY = -1 / normalLength;
+        const normalSpeed = ball.vx * normalX + ball.vy * normalY;
+        if (normalSpeed < -125 && ball.bounces < 3) {
+          const restitution = .64;
+          ball.vx -= (1 + restitution) * normalSpeed * normalX;
+          ball.vy -= (1 + restitution) * normalSpeed * normalY;
+          ball.vx *= .96;
           ball.bounces += 1;
         } else {
           ball.vy = 0;
@@ -423,10 +450,10 @@ export function startGolfGame(mount) {
       ball.vy = 0;
       const previousX = ball.x;
       const previousY = ball.y;
-      const slope = (course.surfaceAt(ball.x + 5) - course.surfaceAt(ball.x - 5)) / 10;
-      const slopeForce = slope * GRAVITY * .62;
+      const slope = (course.surfaceAt(ball.x + 8) - course.surfaceAt(ball.x - 8)) / 16;
+      const slopeForce = slope * GRAVITY * 1.04;
       ball.vx += slopeForce * dt;
-      const rollingResistance = 330;
+      const rollingResistance = 24;
       if (Math.abs(ball.vx) > 0) {
         const resistance = rollingResistance * dt;
         ball.vx = Math.sign(ball.vx) * Math.max(0, Math.abs(ball.vx) - resistance);
@@ -435,7 +462,7 @@ export function startGolfGame(mount) {
       ball.y = course.surfaceAt(ball.x) - BALL_RADIUS;
       if (ball.x < -BALL_RADIUS || ball.x > WIDTH + BALL_RADIUS) { invalidateShot(); return; }
       if (tryCatchCup(previousX, ball.x, previousY, ball.y)) return;
-      if (Math.abs(ball.vx) < 12 && Math.abs(slopeForce) < rollingResistance) {
+      if (Math.abs(ball.vx) < 9 && Math.abs(slopeForce) <= rollingResistance + .01) {
         ball.vx = 0; ball.moving = false;
         lie = { x: ball.x, y: ball.y };
         if (strokeCount >= 3) {
@@ -523,7 +550,12 @@ export function startGolfGame(mount) {
   function render() {
     ctx.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    drawCourse(ctx, course);
+    drawCourse(ctx, course, flagSinkProgress);
+    if (holeTransition > 0) {
+      const transitionProgress = 1 - holeTransition / 1.2;
+      ctx.fillStyle = `rgba(12, 20, 29, ${Math.sin(transitionProgress * Math.PI) * .24})`;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    }
     particles.forEach((particle) => {
       ctx.globalAlpha = Math.max(0, particle.life / particle.max);
       ctx.fillStyle = particle.color;
@@ -541,10 +573,6 @@ export function startGolfGame(mount) {
     if (dragging && pointer) {
       ctx.strokeStyle = '#f7ffe4b8'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 10, 0, TAU); ctx.stroke();
-    }
-    if (holeTransition > 0) {
-      ctx.fillStyle = `rgba(12, 20, 29, ${Math.min(.48, (1.2 - holeTransition) * .65)})`;
-      ctx.fillRect(0, 0, WIDTH, HEIGHT);
     }
     if (gameOver) {
       ctx.fillStyle = 'rgba(10, 18, 14, .68)';

@@ -38,17 +38,13 @@ function getMapDimensions(sizeName = 'classic', playerCount = 2) {
 
 const CONTROL_PROFILES = {
   wasd: {
-    label: 'WASD + SPACE',
-    forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD', shoot: ['Space']
-  },
-  yghj: {
-    label: 'YGHJ + N',
-    forward: 'KeyY', backward: 'KeyH', left: 'KeyG', right: 'KeyJ', shoot: ['KeyN']
+    label: 'WASD + Q',
+    forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD', shoot: ['KeyQ']
   },
   arrows: {
-    label: 'ARROWS + SHIFT / ENTER',
+    label: 'ARROWS + SPACE',
     forward: 'ArrowUp', backward: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight',
-    shoot: ['ShiftLeft', 'ShiftRight', 'Enter']
+    shoot: ['Space']
   },
   mouse: { label: 'MOUSE + CLICK', mouse: true, shoot: [] }
 };
@@ -66,11 +62,12 @@ export const PALETTES = [
 
 const POWERS = {
   shield: { label: 'SHIELD', color: '#3186e8', symbol: 'S' },
-  double: { label: 'DOUBLE', color: '#e4b62e', symbol: '×2' },
+  rapid: { label: 'RAPID FIRE', color: '#e4b62e', symbol: '»' },
   spread: { label: 'SHOTGUN', color: '#e67b32', symbol: '5' },
   railgun: { label: 'RAILGUN', color: '#35a7d3', symbol: 'R' },
   rocket: { label: 'ROCKET', color: '#e34a3d', symbol: '↗' },
-  laser: { label: 'LASER', color: '#55d8f2', symbol: 'L' }
+  laser: { label: 'LASER', color: '#55d8f2', symbol: 'L' },
+  speed: { label: 'SPEED', color: '#65d874', symbol: '↑' }
 };
 
 function randomBetween(min, max) {
@@ -250,6 +247,7 @@ function makeTank(player, col, row, maze, paletteIndex = player) {
     ammo: MAGAZINE_SIZE,
     reloadTimer: 0,
     recoil: 0,
+    speedBoost: false,
     trailTimer: randomBetween(0, .06),
     power: null,
     powerUntil: 0,
@@ -271,6 +269,8 @@ function createBotBrain() {
     sprayIndex: 0,
     sprayCenterAngle: 0,
     sprayCooldownUntil: 0,
+    reverseFireUntil: 0,
+    reverseFireReadyAt: 0,
     targetPoint: null,
     targetKind: 'none',
     targetPlayer: null,
@@ -286,7 +286,7 @@ function createBotBrain() {
 }
 
 function powerUsesFor(type) {
-  if (type === 'double') return 12;
+  if (type === 'rapid' || type === 'speed') return 0;
   return type === 'shield' ? 0 : 1;
 }
 
@@ -305,14 +305,8 @@ function queuePower(tank, type) {
     tank.powerUntil = type === 'shield' ? Infinity : 0;
     return true;
   }
-  if (type === 'double' && tank.power === 'double') {
-    tank.powerUses += 12;
-    return true;
-  }
   if (tank.powerQueue.length >= MAX_POWER_QUEUE) return false;
-  const last = tank.powerQueue[tank.powerQueue.length - 1];
-  if (type === 'double' && last?.type === 'double') last.uses += 12;
-  else tank.powerQueue.push({ type, uses: powerUsesFor(type) });
+  tank.powerQueue.push({ type, uses: powerUsesFor(type) });
   return true;
 }
 
@@ -447,17 +441,15 @@ function drawTank(ctx, tank) {
 
   ctx.save();
   ctx.translate(-4 * recoil, 0);
-  if (tank.power === 'double') {
-    for (const side of [-4, 4]) {
-      ctx.fillStyle = palette.dark;
-      roundedRect(ctx, 4, side - 2.8, 32, 5.6, 1.2);
-      ctx.fill();
-      ctx.strokeStyle = '#171719';
-      ctx.lineWidth = 1.7;
-      ctx.stroke();
-      ctx.fillStyle = palette.light;
-      ctx.fillRect(30, side - 1.6, 6, 3.2);
-    }
+  if (tank.power === 'rapid') {
+    ctx.fillStyle = palette.dark;
+    roundedRect(ctx, 4, -6, 33, 12, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#171719'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#e4b62e';
+    ctx.fillRect(18, -4.2, 2.5, 8.4);
+    ctx.fillRect(24, -4.2, 2.5, 8.4);
+    ctx.fillStyle = palette.light; ctx.fillRect(31, -2.5, 6, 5);
   } else if (tank.power === 'rocket') {
     ctx.fillStyle = '#404246';
     roundedRect(ctx, 4, -6.5, 28, 13, 2);
@@ -549,6 +541,15 @@ function drawTank(ctx, tank) {
     ctx.beginPath();
     ctx.arc(0, 0, 24, 0, TAU);
     ctx.stroke();
+  }
+  if (tank.speedBoost) {
+    ctx.strokeStyle = POWERS.speed.color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 25, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
   ctx.restore();
   if (tank.power) drawPowerBadge(ctx, tank.x, tank.y - 29 * tank.scale, tank.power, tank.powerUses,
@@ -887,6 +888,17 @@ function rocketHeading(x, y, target, maze) {
   return Math.atan2(target.y - y, target.x - x);
 }
 
+function rocketAimPoint(target, side = 1) {
+  const speed = Math.hypot(target.vx || 0, target.vy || 0);
+  const heading = speed > 10 ? Math.atan2(target.vy, target.vx) : (target.angle || 0);
+  const offset = Math.min(14, (target.radius || TANK_RADIUS) * .72);
+  const lag = Math.min(8, speed * .035);
+  return {
+    x: target.x - Math.cos(heading) * lag - Math.sin(heading) * offset * side,
+    y: target.y - Math.sin(heading) * lag + Math.cos(heading) * offset * side
+  };
+}
+
 function traceLaserPath(tank, maze) {
   let angle = tank.angle;
   let remaining = Math.hypot(WIDTH, HEIGHT) * 1.25;
@@ -943,6 +955,7 @@ function makeBullet(tank, player, angle, simTime, options = {}) {
     weapon: options.weapon || options.type || 'normal',
     trail: options.type === 'laser' ? [] : null,
     targetPlayer: options.targetPlayer ?? null,
+    rocketSide: options.rocketSide ?? 1,
     color: options.color || null,
     rangeRemaining: options.rangeRemaining ?? null,
     rangeExpired: false,
@@ -997,6 +1010,14 @@ function aimAtNearbyPlayer(tank, player, tanks) {
 function fire(tank, player, bullets, simTime, tanks, maze) {
   if (tank.reloadTimer > 0 || tank.ammo <= 0) return;
   const power = tank.power;
+  const muzzleRadius = power === 'rocket' ? 7 : power === 'laser' ? 3.2 : power === 'railgun' ? 1.8 : BULLET_RADIUS;
+  const muzzleDistance = tank.radius + muzzleRadius + 1;
+  const muzzleWall = findWallHit({ x: tank.x, y: tank.y, radius: .01 },
+    Math.cos(tank.angle) * muzzleDistance, Math.sin(tank.angle) * muzzleDistance, maze);
+  if (muzzleWall) {
+    tank.cooldown = Math.max(tank.cooldown, .12);
+    return;
+  }
   tank.recoil = .15;
   const consumeShotPower = () => {
     activateQueuedPower(tank);
@@ -1006,14 +1027,6 @@ function fire(tank, player, bullets, simTime, tanks, maze) {
     tank.cooldown = cooldown;
     if (tank.ammo === 0) tank.reloadTimer = RELOAD_SECONDS;
   };
-  if (power === 'double') {
-    bullets.push(makeBullet(tank, player, tank.angle, simTime, { side: -7 * tank.scale }));
-    bullets.push(makeBullet(tank, player, tank.angle, simTime, { side: 7 * tank.scale }));
-    tank.powerUses = Math.max(0, tank.powerUses - 1);
-    if (tank.powerUses === 0) consumeShotPower();
-    finishShot(.34);
-    return;
-  }
   if (power === 'spread') {
     for (let index = -2; index <= 2; index += 1) {
       bullets.push(makeBullet(tank, player, tank.angle + index * .13, simTime, {
@@ -1039,11 +1052,14 @@ function fire(tank, player, bullets, simTime, tanks, maze) {
   }
   if (power === 'rocket') {
     const targetPlayer = aimAtNearbyPlayer(tank, player, tanks);
-    const angle = targetPlayer === null ? tank.angle : rocketHeading(tank.x, tank.y, tanks[targetPlayer], maze);
+    const target = targetPlayer === null ? null : tanks[targetPlayer];
+    const rocketSide = targetPlayer === null ? 1 : (player + targetPlayer) % 2 ? -1 : 1;
+    const aimPoint = target ? rocketAimPoint(target, rocketSide) : null;
+    const angle = aimPoint ? rocketHeading(tank.x, tank.y, aimPoint, maze) : tank.angle;
     bullets.push(makeBullet(tank, player, angle, simTime, {
       type: 'rocket', radius: 7, speed: tankMaxSpeed(tank, maze), lifetime: 6,
       fadeDuration: .25, color: PALETTES[tank.paletteIndex].base, weapon: 'rocket',
-      targetPlayer
+      targetPlayer, rocketSide
     }));
     consumeShotPower();
     finishShot(.55);
@@ -1062,7 +1078,8 @@ function fire(tank, player, bullets, simTime, tanks, maze) {
   }
   const botSprayShot = Boolean(tank.isBot && tank.bot?.sprayShotsLeft > 0 && !power);
   bullets.push(makeBullet(tank, player, tank.angle, simTime, { weapon: power || 'normal' }));
-  finishShot(.34);
+  finishShot(power === 'rapid' ? .17 : .34);
+  if (power === 'rapid' && tank.ammo === 0) consumeShotPower();
   if (botSprayShot) {
     tank.bot.sprayShotsLeft -= 1;
     tank.bot.sprayIndex += 1;
@@ -1175,7 +1192,7 @@ function drawLaserAim(ctx, tank, maze) {
   ctx.restore();
 }
 
-function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, controlIds = ['wasd', 'yghj', 'arrows'], botCount = 0, humanColorIndices = [], gameOptions = {}) {
+function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, controlIds = ['wasd', 'arrows', 'mouse'], botCount = 0, humanColorIndices = [], gameOptions = {}) {
   humanPlayerCount = Math.max(1, Math.min(3, Number(humanPlayerCount) || 2));
   const survivalMode = gameOptions.mode === 'survival';
   botCount = survivalMode ? humanPlayerCount : Math.max(0, Math.min(MAX_BOTS, Number(botCount) || 0));
@@ -1184,7 +1201,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   let paletteIndices = resolvePaletteIndices(playerCount, humanPlayerCount, humanColorIndices);
   const botPaletteIndex = Math.max(0, PALETTES.findIndex((_, index) => !humanColorIndices.slice(0, humanPlayerCount).includes(index)));
   const mapPlayerCount = survivalMode ? humanPlayerCount + MAX_SURVIVAL_BOTS : playerCount;
-  const defaultControlIds = ['wasd', 'yghj', 'arrows'];
+  const defaultControlIds = ['wasd', 'arrows', 'mouse'];
   const assignedControlIds = Array.from({ length: humanPlayerCount }, (_, index) => (
     CONTROL_PROFILES[controlIds[index]] ? controlIds[index] : defaultControlIds[index]
   ));
@@ -1459,11 +1476,14 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function collectPowerups() {
     powerups = powerups.filter((powerup) => {
       const tankIndex = tanks.findIndex((tank) => !tank.exploding
-        && (!tank.power || tank.powerQueue.length < MAX_POWER_QUEUE || (tank.power === 'double' && powerup.type === 'double'))
+        && (powerup.type === 'speed' ? !tank.speedBoost : (!tank.power || tank.powerQueue.length < MAX_POWER_QUEUE))
         && Math.hypot(tank.x - powerup.x, tank.y - powerup.y) < tank.radius + 14);
       if (tankIndex < 0) return true;
       const tank = tanks[tankIndex];
-      queuePower(tank, powerup.type);
+      if (powerup.type === 'speed') {
+        tank.speedBoost = true;
+        tank.speedScale = 1.25;
+      } else queuePower(tank, powerup.type);
       tank.powerClock = simTime;
       tank.cooldown = Math.min(tank.cooldown, .12);
       return false;
@@ -1725,6 +1745,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       ? powerups.find((powerup) => powerup.col === brain.targetPowerup.col && powerup.row === brain.targetPowerup.row)
       : null;
     const powerOptions = powerups.map((powerup) => {
+      if (powerup.type === 'speed' && tank.speedBoost) return null;
       const start = mazeCellAt(maze, tank.x, tank.y);
       const end = mazeCellAt(maze, powerup.x, powerup.y);
       const path = findMazeCellPath(maze, start, end);
@@ -1740,7 +1761,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     }).filter(Boolean);
     const selectedPower = (powerOptions.find((option) => option.powerup === currentPower && option.risk < 2)
       || powerOptions.sort((a, b) => a.cost - b.cost)[0]);
-    const powerRouteAvailable = Boolean(selectedPower && (!tank.power || tank.powerQueue.length < MAX_POWER_QUEUE));
+    const powerRouteAvailable = Boolean(selectedPower && (selectedPower.powerup.type === 'speed'
+      || !tank.power || tank.powerQueue.length < MAX_POWER_QUEUE));
     const powerRouteUnsafe = Boolean(powerRouteAvailable && selectedPower.risk >= 2);
 
     if (brain.planMode === 'powerup' && (!powerRouteAvailable || powerRouteUnsafe)) brain.planUntil = 0;
@@ -1851,6 +1873,15 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const moveX = waypoint.x - tank.x;
     const moveY = waypoint.y - tank.y;
     const moveDistance = Math.hypot(moveX, moveY);
+    const escapeVectorDot = target ? moveX * (tank.x - target.x) + moveY * (tank.y - target.y) : 0;
+    const retreatingFromVisibleEnemy = Boolean(target && hasSight && !dodging && brain.targetKind === 'safe'
+      && !atSafeSpot && escapeVectorDot > maze.cell * maze.cell * .04
+      && targetDistance > tank.radius * 2.5 && targetDistance < maze.cell * 3.2);
+    if (decisionDue && retreatingFromVisibleEnemy && simTime >= brain.reverseFireReadyAt && Math.random() < .3) {
+      brain.reverseFireUntil = simTime + randomBetween(.65, 1.05);
+      brain.reverseFireReadyAt = simTime + randomBetween(2.8, 4.6);
+    }
+    const reverseFiring = Boolean(brain.reverseFireUntil > simTime && retreatingFromVisibleEnemy);
     let desiredAngle = Math.atan2(moveY, moveX);
     if (target && hasSight && !dodging && (brain.targetKind === 'enemy' || atSafeSpot)) {
       const aim = Math.atan2(target.y - tank.y, target.x - tank.x);
@@ -1869,11 +1900,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       && (brain.targetKind === 'enemy' || atSafeSpot)) {
       desiredAngle = Math.atan2(target.y - tank.y, target.x - tank.x) + brain.angleBias;
     }
+    if (reverseFiring) desiredAngle = Math.atan2(target.y - tank.y, target.x - tank.x) + brain.angleBias;
     const error = Math.atan2(Math.sin(desiredAngle - tank.angle), Math.cos(desiredAngle - tank.angle));
     const turnLeft = error < -.12;
     const turnRight = error > .12;
-    const backingAway = Boolean(!dodging && brain.targetKind === 'enemy' && target && hasSight
-      && brain.attackStyle !== 'orbit' && targetDistance < maze.cell * 1.18);
+    const backingAway = Boolean(reverseFiring || (!dodging && brain.targetKind === 'enemy' && target && hasSight
+      && brain.attackStyle !== 'orbit' && targetDistance < maze.cell * 1.18));
     const driveForward = dodging
       ? moveDistance > tank.radius * .7 && Math.abs(error) < 1.25
       : !backingAway && moveDistance > tank.radius * 1.3 && Math.abs(error) < 1.05;
@@ -1881,8 +1913,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
     let shoot = false;
     if (brain.fireCheckIn <= 0) {
-      brain.fireCheckIn = randomBetween(.14, .24);
-      if (!dodging && target && hasSight && (brain.targetKind === 'enemy' || atSafeSpot)) {
+      brain.fireCheckIn = tank.power === 'rapid' ? randomBetween(.06, .11) : randomBetween(.14, .24);
+      if (!dodging && target && hasSight && (brain.targetKind === 'enemy' || atSafeSpot || reverseFiring)) {
         const mapScale = maze.movementScale || 1;
         const projectileSpeed = tank.power === 'rocket' ? tankMaxSpeed(tank, maze)
           : tank.power === 'laser' ? LASER_SPEED
@@ -2000,10 +2032,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
             && !(tanks[bullet.owner]?.teamId && tank.teamId === tanks[bullet.owner].teamId))
           .sort((a, b) => a.distance - b.distance)[0];
         bullet.targetPlayer = nearest?.index ?? null;
+        bullet.rocketSide = nearest ? (bullet.owner + nearest.index) % 2 ? -1 : 1 : 1;
         target = nearest?.tank || null;
       }
       if (target) {
-        const targetAngle = rocketHeading(bullet.x, bullet.y, target, maze);
+        const aimPoint = rocketAimPoint(target, bullet.rocketSide);
+        const targetAngle = rocketHeading(bullet.x, bullet.y, aimPoint, maze);
         const currentAngle = Math.atan2(bullet.vy, bullet.vx);
         const difference = Math.atan2(Math.sin(targetAngle - currentAngle), Math.cos(targetAngle - currentAngle));
         const nextAngle = currentAngle + Math.max(-4.8 * dt, Math.min(4.8 * dt, difference));

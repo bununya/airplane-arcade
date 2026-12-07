@@ -2,6 +2,10 @@ Airplane is a local arcade collection for Windows, designed for quick games on o
 
 ### This release
 
+- Tanks uses WASD + Q or arrows + Space; the old YGHJ option is removed. Bots sometimes back away while shooting, cannon shots stop when a wall blocks the muzzle, and rockets home near rather than directly at their target.
+- Replaced Double with Rapid Fire, which doubles the firing rate for one magazine. Added a Speed pickup that boosts movement by 25% for the round.
+- Golf cups are smaller and shift along the flat end section. Balls get stronger, slope-aware bounces and keep rolling on gentle slopes.
+- Fixed the fairway cutout, cleaned up course transitions, added slowly moving clouds, and made the flag sink into the cup after a make.
 - Rebuilt Golf courses with sharp height changes and a fixed flat cup area near the end of each course. The cup is square and fully underground.
 - Removed water and sand from Golf and increased shot power. Balls are less likely to skip over the cup.
 - Limited each hole to three shots. Missing the cup ends the run; holes still award three, two, or one point based on shots used.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.12.0
+
+- Changed Tanks controls to WASD + Q and arrows + Space; removed YGHJ controls. A third player can use mouse steering and click-to-fire.
+- Bots sometimes retreat while aiming and firing backward. Shots stop at a wall when the cannon muzzle is blocked; rockets home toward a small offset from their target.
+- Replaced Double with Rapid Fire, which halves the firing delay until the magazine runs out and reloads. Added Speed, which boosts movement by 25% for the round.
+- Made Golf cups smaller and moved them to a more varied spot on the flat end section. Improved slope-driven rolling and stronger bounces that reflect off the landing slope.
+- Fixed the fairway edge so grass reaches the cup cleanly, kept transition overlays over the course instead of the HUD, and added drifting clouds and a sinking flag animation after a make.
+
 ## 1.11.0
 
 - Rebuilt Golf courses with sharp, angular height changes and a fixed flat cup area near the end of each course.

@@ -10,7 +10,7 @@ Pass the bomb by touching the other player before the timer runs out. Choose Fla
 
 ### Tanks
 
-Drive through a changing gray maze, ricochet shots off walls, and be the last tank standing. Choose Battle or co-op Survival on the Tanks page, play with one to three people, add up to four bots in Battle, and collect six kinds of power-ups. The Tiny maze scales with the number of players.
+Drive through a changing gray maze, ricochet shots off walls, and be the last tank standing. Choose Battle or co-op Survival on the Tanks page, play with one to three people, add up to four bots in Battle, and collect seven kinds of power-ups. The Tiny maze scales with the number of players.
 
 ### Golf
 
@@ -26,12 +26,7 @@ Installed copies check GitHub Releases when they open, download stable updates i
 
 For Timebomb, Player 1 uses WASD and Player 2 uses the arrow keys.
 
-For Tanks, choose controls for each player in setup:
-
-- Player 1: WASD to move, Space to fire
-- Player 2: YGHJ to move, N to fire
-- Player 3: arrow keys to move, Shift or Enter to fire
-- Mouse: steer toward the pointer and click to fire
+For Tanks, choose unique controls for each player in setup: WASD to move and Q to fire, arrow keys to move and Space to fire, or mouse steering with click to fire.
 
 For Golf, drag backward from anywhere on the screen and release to take a shot.
 
