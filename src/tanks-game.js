@@ -16,8 +16,8 @@ const POWERUP_MAX_GAP = 18;
 const LASER_SPEED = 1800;
 const MAX_BOTS = 24;
 const MAX_SURVIVAL_BOTS = 24;
-const DUO_TEAM_COUNT = 8;
-const TRIO_TEAM_COUNT = 6;
+const DUO_TEAM_COUNT = 4;
+const TRIO_TEAM_COUNT = 4;
 const MAX_POWER_QUEUE = 8;
 
 const MAP_SIZES = {
@@ -619,6 +619,34 @@ function drawTank(ctx, tank, simTime = 0) {
     null, tank.powerQueue?.length || 0);
   if (tank.speedBoost) drawPowerBadge(ctx, tank.x, badgeY,
     'speed', 0, Math.max(0, tank.speedUntil - simTime));
+}
+
+function drawHumanStartIndicator(ctx, tank) {
+  if (tank.exploding) return;
+  const palette = PALETTES[tank.paletteIndex ?? (tank.player % PALETTES.length)];
+  const label = 'P' + (tank.player + 1);
+  const x = tank.x;
+  const y = tank.y - 50;
+  ctx.save();
+  roundedRect(ctx, x - 15, y - 8, 30, 17, 4);
+  ctx.fillStyle = '#17181bee';
+  ctx.fill();
+  ctx.strokeStyle = palette.light;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = palette.light;
+  ctx.beginPath();
+  ctx.moveTo(x - 4, y + 9);
+  ctx.lineTo(x + 4, y + 9);
+  ctx.lineTo(x, y + 14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = '700 10px Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x, y + .5);
+  ctx.restore();
 }
 
 function drawPowerIcon(ctx, x, y, type, radius = 13) {
@@ -2380,6 +2408,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     powerups.forEach((powerup) => drawPowerup(ctx, powerup));
     bullets.forEach((bullet) => drawBullet(ctx, bullet));
     tanks.forEach((tank) => drawTank(ctx, tank, simTime));
+    tanks.slice(0, humanPlayerCount).forEach((tank) => drawHumanStartIndicator(ctx, tank));
     for (const explosion of explosions) {
       const progress = explosion.age / explosion.life;
       const scale = explosion.scale || 1;

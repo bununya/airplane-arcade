@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.1
+
+- Duos and Trios now each have four teams: 2v2v2v2 or 3v3v3v3. Persistent P1/P2/P3 markers identify human players in every mode.
+
 ## 1.13.0
 
 - Added a Teams tab with Duos (eight teams of two) and Trios (six teams of three). Choose one to three local players for your team; bots fill your open teammate spots. Teammates share a color and cannot damage each other, and teams spawn together at random points along the arena edge.

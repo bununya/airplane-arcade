@@ -2,7 +2,8 @@ Airplane is a local arcade collection for Windows, designed for quick games on o
 
 ### This release
 
-- Added the Teams tab: choose Duos (8 teams) or Trios (6 teams), with bot teammates filling open slots. Teammates share a color, cannot damage each other, and spawn together at random positions along the arena edge.
+- Duos and Trios now each have four teams: 2v2v2v2 and 3v3v3v3. Persistent P1/P2/P3 markers identify human players in every mode.
+- Added the Teams tab: bot teammates fill open slots, teammates share a color and cannot damage each other, and teams spawn together at random positions along the arena edge.
 - Survival waves can now grow to 24 bots, and Battle lets you type a bot count from 0 to 24.
 - Speed now lasts eight seconds with a visible timer and green exhaust trail; bullets stay slightly faster than a boosted tank. A second Shield pickup adds another block and a visible ring.
 - WASD Tanks controls can now fire with Q, Left Shift, R, or Alt. The setup option remains labeled WASD + Q.

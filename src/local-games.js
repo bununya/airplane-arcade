@@ -17,7 +17,7 @@ let activeGame = null;
 function drawTanksSetupPreview() {
   const survival = selectedTanksMode === 'survival';
   const teamMode = selectedTanksMode === 'teams';
-  const teamCount = selectedTeamSize === 2 ? 8 : 6;
+  const teamCount = 4;
   const previewBots = survival ? selectedTanksPlayerCount
     : teamMode ? teamCount * selectedTeamSize - selectedTanksPlayerCount
       : selectedBotCount;
@@ -133,8 +133,8 @@ function refreshTeamFormat() {
     button.setAttribute('aria-pressed', String(selected));
   });
   $('teamModeHint').textContent = selectedTeamSize === 2
-    ? '8 teams of 2. Bots fill open teammate spots.'
-    : '6 teams of 3. Bots fill open teammate spots.';
+    ? '4 teams of 2. Bots fill open teammate spots.'
+    : '4 teams of 3. Bots fill open teammate spots.';
 }
 
 function refreshColorPickers() {
