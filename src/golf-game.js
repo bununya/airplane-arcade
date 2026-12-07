@@ -4,6 +4,13 @@ const BALL_RADIUS = 9;
 const GRAVITY = 1050;
 const HIGH_SCORE_KEY = 'airplane.golf.highscore.v1';
 const TAU = Math.PI * 2;
+const CUP_CAPTURE_SPEED = 560;
+const MAX_PHYSICS_STEP_DISTANCE = 7;
+const COURSE_THEMES = [
+  { skyTop: '#72c9e1', skyMid: '#addfec', skyBottom: '#e5f2d4', farMountain: '#8fc7c2', nearMountain: '#76aaa2', grassDeep: '#496536', grassMid: '#62973c', grassBright: '#9bcf49', earth: '#70402c', earthLayer: '#78452c', earthLine: '#8d5634', cupLip: '#344b25' },
+  { skyTop: '#f49b70', skyMid: '#f8c88d', skyBottom: '#f3e1bd', farMountain: '#c88f83', nearMountain: '#98847c', grassDeep: '#49643a', grassMid: '#6c9344', grassBright: '#a8c854', earth: '#66402f', earthLayer: '#754632', earthLine: '#946049', cupLip: '#394b25' },
+  { skyTop: '#729bd1', skyMid: '#b6d3e8', skyBottom: '#ecf0d4', farMountain: '#99b8b4', nearMountain: '#719992', grassDeep: '#435f38', grassMid: '#608a3d', grassBright: '#91c34c', earth: '#633d2b', earthLayer: '#74472f', earthLine: '#8b5b3e', cupLip: '#314724' }
+];
 
 function makeRandom(seed) {
   let state = seed >>> 0 || 1;
@@ -27,13 +34,16 @@ function createCourse(holeNumber, random = Math.random) {
     [-10, -10, -10, 160, 270, 200, 105, 210, 315, 225, 80, 0],
     [20, 20, 20, 225, 280, 145, 210, 315, 250, 125, 55, 0]
   ];
-  const profile = profiles[Math.floor(random() * profiles.length)];
+  const profileCount = Math.min(profiles.length, 4 + Math.floor(difficulty * 4));
+  const profile = profiles[Math.floor(random() * profileCount)];
+  const elevationScale = .86 + difficulty * .34;
+  const theme = COURSE_THEMES[Math.floor(random() * COURSE_THEMES.length)];
   const flatY = 480 + random() * 60 + difficulty * 15;
   const nodes = Array.from({ length: 16 }, (_, index) => {
     const offset = index < profile.length ? profile[index] : 0;
     return {
       x: -80 + index * (WIDTH + 160) / 15,
-      y: index >= 12 ? flatY : Math.max(420, Math.min(815, flatY + offset))
+      y: index >= 12 ? flatY : Math.max(420, Math.min(815, flatY + offset * elevationScale))
     };
   });
   const samples = nodes;
@@ -45,7 +55,7 @@ function createCourse(holeNumber, random = Math.random) {
     const mix = index - low;
     return samples[low].y + (samples[high].y - samples[low].y) * mix;
   };
-  const cupX = 1340 + random() * 205;
+  const cupX = 1340 + random() * 205 + difficulty * 20;
   const baseCupY = flatY;
   const cupDepth = 118;
   const cupHalfWidth = 27;
@@ -57,7 +67,8 @@ function createCourse(holeNumber, random = Math.random) {
     clouds.push({ x: random() * WIDTH, y: 95 + random() * 210, width: 46 + random() * 60, speed: 5 + random() * 8 });
   }
   const windDirection = random() < .5 ? -1 : 1;
-  const windStrength = Math.floor(random() * 4);
+  let windLevel = Math.floor(random() * 4);
+  if (difficulty > .35 && random() < difficulty * .65) windLevel = Math.min(3, windLevel + 1);
   const earth = new Path2D();
   earth.moveTo(surfaceSamples[0].x, surfaceSamples[0].y);
   surfaceSamples.forEach((point) => earth.lineTo(point.x, point.y));
@@ -68,12 +79,13 @@ function createCourse(holeNumber, random = Math.random) {
   const teeX = 70 + random() * 35;
   const tee = { x: teeX, y: surfaceAt(teeX) - BALL_RADIUS };
   return {
-    samples: surfaceSamples, earth, baseSurfaceAt, surfaceAt, cup, tee, clouds,
-    wind: { x: windDirection, y: 0, glyph: windDirection < 0 ? '←' : '→', strength: [0, 0, 8, 15][windStrength], level: windStrength }
+    samples: surfaceSamples, earth, baseSurfaceAt, surfaceAt, cup, tee, clouds, theme,
+    wind: { x: windDirection, y: 0, glyph: windDirection < 0 ? '←' : '→', strength: [0, 0, 8, 15][windLevel], level: windLevel }
   };
 }
 
 function drawSurface(ctx, course) {
+  const theme = course.theme;
   const drawBand = (offset, width, color) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
@@ -93,16 +105,17 @@ function drawSurface(ctx, course) {
     drawRun(firstX, leftEdge, course.samples.filter((point) => point.x > firstX && point.x < leftEdge));
     drawRun(rightEdge, lastX, course.samples.filter((point) => point.x > rightEdge && point.x < lastX));
   };
-  drawBand(32, 64, '#496536');
-  drawBand(25, 50, '#62973c');
-  drawBand(18, 36, '#9bcf49');
+  drawBand(32, 64, theme.grassDeep);
+  drawBand(25, 50, theme.grassMid);
+  drawBand(18, 36, theme.grassBright);
 }
 
 function drawCourse(ctx, course, flagSinkProgress = 0) {
+  const theme = course.theme;
   const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-  sky.addColorStop(0, '#72c9e1');
-  sky.addColorStop(.68, '#addfec');
-  sky.addColorStop(1, '#e5f2d4');
+  sky.addColorStop(0, theme.skyTop);
+  sky.addColorStop(.68, theme.skyMid);
+  sky.addColorStop(1, theme.skyBottom);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -111,8 +124,8 @@ function drawCourse(ctx, course, flagSinkProgress = 0) {
     points.forEach(([x, y]) => ctx.lineTo(x, y));
     ctx.lineTo(WIDTH, HEIGHT); ctx.closePath(); ctx.fillStyle = color; ctx.fill();
   };
-  mountain([[0, 470], [120, 356], [242, 428], [410, 304], [548, 435], [720, 338], [895, 452], [1085, 315], [1260, 430], [1440, 345], [1600, 440]], '#8fc7c2');
-  mountain([[0, 520], [180, 420], [355, 494], [525, 388], [720, 504], [920, 408], [1115, 482], [1300, 390], [1470, 480], [1600, 420]], '#76aaa2');
+  mountain([[0, 470], [120, 356], [242, 428], [410, 304], [548, 435], [720, 338], [895, 452], [1085, 315], [1260, 430], [1440, 345], [1600, 440]], theme.farMountain);
+  mountain([[0, 520], [180, 420], [355, 494], [525, 388], [720, 504], [920, 408], [1115, 482], [1300, 390], [1470, 480], [1600, 420]], theme.nearMountain);
   course.clouds.forEach((cloud) => {
     ctx.fillStyle = 'rgba(255,255,255,.55)';
     ctx.beginPath();
@@ -122,7 +135,7 @@ function drawCourse(ctx, course, flagSinkProgress = 0) {
     ctx.fill();
   });
 
-  ctx.fillStyle = '#70402c';
+  ctx.fillStyle = theme.earth;
   ctx.fill(course.earth);
   ctx.save();
   ctx.beginPath();
@@ -130,10 +143,10 @@ function drawCourse(ctx, course, flagSinkProgress = 0) {
   course.samples.forEach((point) => ctx.lineTo(point.x, point.y + 48));
   ctx.lineTo(WIDTH + 100, HEIGHT + 20); ctx.lineTo(-100, HEIGHT + 20); ctx.closePath();
   ctx.clip();
-  ctx.fillStyle = '#78452c';
+  ctx.fillStyle = theme.earthLayer;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.globalAlpha = .4;
-  ctx.strokeStyle = '#8d5634';
+  ctx.strokeStyle = theme.earthLine;
   ctx.lineWidth = 5;
   for (let row = 0; row < 4; row += 1) {
     const y = 600 + row * 73;
@@ -150,6 +163,14 @@ function drawCourse(ctx, course, flagSinkProgress = 0) {
   ctx.fillRect(x - course.cup.halfWidth + 7, rimY + 8, course.cup.halfWidth * 2 - 14, floorY - rimY - 10);
   ctx.fillStyle = '#43291d';
   ctx.fillRect(x - course.cup.halfWidth + 7, floorY - 10, course.cup.halfWidth * 2 - 14, 10);
+  ctx.strokeStyle = theme.cupLip;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x - course.cup.halfWidth, rimY);
+  ctx.lineTo(x - course.cup.halfWidth, floorY);
+  ctx.lineTo(x + course.cup.halfWidth, floorY);
+  ctx.lineTo(x + course.cup.halfWidth, rimY);
+  ctx.stroke();
   const flagDrop = Math.max(0, Math.min(1, flagSinkProgress)) * 126;
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, WIDTH, rimY); ctx.clip();
@@ -367,6 +388,17 @@ export function startGolfGame(mount) {
     const descendingIntoCup = ball.onGround || toY > fromY + .15;
     const insideCaptureZone = descendingIntoCup && crossingY >= rimY - BALL_RADIUS && crossingY <= floorY + BALL_RADIUS;
     if (!insideCaptureZone) return false;
+    const approachSpeed = Math.hypot(ball.vx, ball.vy);
+    if (approachSpeed > CUP_CAPTURE_SPEED) {
+      const direction = Math.sign(dx || ball.vx || 1);
+      ball.x = x + direction * (captureHalfWidth + BALL_RADIUS + 1);
+      ball.y = rimY - BALL_RADIUS - 1;
+      ball.vy = -Math.min(300, 100 + approachSpeed * .16);
+      ball.onGround = false;
+      ball.bounces += 1;
+      spawnBurst(ball.x, rimY, '#e5c882', 5, 70, .38);
+      return true;
+    }
     ball.x = x;
     ball.y = rimY + 36;
     completeHole();
@@ -386,26 +418,7 @@ export function startGolfGame(mount) {
     }
   }
 
-  function update(dt) {
-    noticeTimer = Math.max(0, noticeTimer - dt);
-    updateParticles(dt);
-    course.clouds.forEach((cloud) => {
-      cloud.x += cloud.speed * dt;
-      if (cloud.x > WIDTH + cloud.width) cloud.x = -cloud.width;
-    });
-    if (holeTransition > 0) {
-      flagSinkProgress = Math.min(1, flagSinkProgress + dt / .82);
-      holeTransition -= dt;
-      if (holeTransition <= 0) { holeNumber += 1; newHole(); }
-    }
-    if (!ball.moving || holeTransition > 0 || gameOver) return;
-
-    trailClock -= dt;
-    if (trailClock <= 0) {
-      trailClock = ball.onGround ? .065 : .038;
-      particles.push({ x: ball.x, y: ball.y, vx: -ball.vx * .015, vy: -ball.vy * .015, life: .42, max: .42, color: ball.onGround ? '#e5edda' : '#ffffff', size: ball.onGround ? 2.4 : 3 });
-    }
-
+  function updateBallStep(dt) {
     ball.vx += course.wind.x * course.wind.strength * dt;
     ball.vy += course.wind.y * course.wind.strength * dt;
     ball.rotation += ball.vx / BALL_RADIUS * dt;
@@ -418,8 +431,10 @@ export function startGolfGame(mount) {
       ball.x += ball.vx * dt;
       ball.y += ball.vy * dt;
 
-      if (ball.x < -BALL_RADIUS || ball.x > WIDTH + BALL_RADIUS || ball.y > HEIGHT + BALL_RADIUS) { invalidateShot(); return; }
-
+      if (ball.x < -BALL_RADIUS || ball.x > WIDTH + BALL_RADIUS || ball.y > HEIGHT + BALL_RADIUS) {
+        invalidateShot();
+        return;
+      }
       if (tryCatchCup(previousX, ball.x, previousY, ball.y)) return;
 
       const overCup = Math.abs(ball.x - course.cup.x) < course.cup.halfWidth + BALL_RADIUS;
@@ -451,25 +466,57 @@ export function startGolfGame(mount) {
       const previousX = ball.x;
       const previousY = ball.y;
       const slope = (course.surfaceAt(ball.x + 8) - course.surfaceAt(ball.x - 8)) / 16;
-      const slopeForce = slope * GRAVITY * 1.04;
-      ball.vx += slopeForce * dt;
-      const rollingResistance = 24;
+      const slopeAcceleration = GRAVITY * slope / (1 + slope * slope);
+      ball.vx += slopeAcceleration * dt;
+      const rollingDrag = 45 + Math.abs(ball.vx) * .12;
+      const friction = rollingDrag * dt;
       if (Math.abs(ball.vx) > 0) {
-        const resistance = rollingResistance * dt;
-        ball.vx = Math.sign(ball.vx) * Math.max(0, Math.abs(ball.vx) - resistance);
+        ball.vx = Math.sign(ball.vx) * Math.max(0, Math.abs(ball.vx) - friction);
       }
       ball.x += ball.vx * dt;
       ball.y = course.surfaceAt(ball.x) - BALL_RADIUS;
-      if (ball.x < -BALL_RADIUS || ball.x > WIDTH + BALL_RADIUS) { invalidateShot(); return; }
+      if (ball.x < -BALL_RADIUS || ball.x > WIDTH + BALL_RADIUS) {
+        invalidateShot();
+        return;
+      }
       if (tryCatchCup(previousX, ball.x, previousY, ball.y)) return;
-      if (Math.abs(ball.vx) < 9 && Math.abs(slopeForce) <= rollingResistance + .01) {
-        ball.vx = 0; ball.moving = false;
+      if (Math.abs(ball.vx) < 8 && Math.abs(slopeAcceleration) <= 45) {
+        ball.vx = 0;
+        ball.moving = false;
         lie = { x: ball.x, y: ball.y };
         if (strokeCount >= 3) {
           gameOver = true;
           showNotice('OUT OF SHOTS');
         } else showNotice('BALL STOPPED');
       }
+    }
+  }
+
+  function update(dt) {
+    noticeTimer = Math.max(0, noticeTimer - dt);
+    updateParticles(dt);
+    course.clouds.forEach((cloud) => {
+      cloud.x += cloud.speed * dt;
+      if (cloud.x > WIDTH + cloud.width) cloud.x = -cloud.width;
+    });
+    if (holeTransition > 0) {
+      flagSinkProgress = Math.min(1, flagSinkProgress + dt / .82);
+      holeTransition -= dt;
+      if (holeTransition <= 0) { holeNumber += 1; newHole(); }
+    }
+    if (!ball.moving || holeTransition > 0 || gameOver) return;
+
+    trailClock -= dt;
+    if (trailClock <= 0) {
+      trailClock = ball.onGround ? .065 : .038;
+      particles.push({ x: ball.x, y: ball.y, vx: -ball.vx * .015, vy: -ball.vy * .015, life: .42, max: .42, color: ball.onGround ? '#e5edda' : '#ffffff', size: ball.onGround ? 2.4 : 3 });
+    }
+
+    const distance = Math.max(Math.abs(ball.vx), Math.abs(ball.vy)) * dt;
+    const stepCount = Math.max(1, Math.ceil(distance / MAX_PHYSICS_STEP_DISTANCE));
+    const step = dt / stepCount;
+    for (let index = 0; index < stepCount && ball.moving && holeTransition <= 0 && !gameOver; index += 1) {
+      updateBallStep(step);
     }
   }
 
@@ -547,6 +594,39 @@ export function startGolfGame(mount) {
     ctx.restore();
   }
 
+  function drawPowerMeter() {
+    if (!dragging || !pointer || !dragStart) return;
+    const pull = Math.hypot(dragStart.x - pointer.x, dragStart.y - pointer.y);
+    const amount = Math.min(1, pull / 225);
+    const x = WIDTH / 2 - 165;
+    const y = HEIGHT - 128;
+    ctx.save();
+    ctx.fillStyle = '#111c27ed';
+    roundedRect(ctx, x, y, 330, 34, 11);
+    ctx.fill();
+    ctx.fillStyle = '#eaf2e5';
+    ctx.font = '700 11px Segoe UI, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('POWER', x + 14, y + 17);
+    ctx.fillStyle = 'rgba(255,255,255,.14)';
+    roundedRect(ctx, x + 75, y + 13, 190, 8, 4);
+    ctx.fill();
+    const gradient = ctx.createLinearGradient(x + 75, y, x + 265, y);
+    gradient.addColorStop(0, '#8ecb52');
+    gradient.addColorStop(.68, '#e6c454');
+    gradient.addColorStop(1, '#f17852');
+    ctx.fillStyle = gradient;
+    if (amount > 0) {
+      roundedRect(ctx, x + 75, y + 13, 190 * amount, 8, 4);
+      ctx.fill();
+    }
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f7f8ee';
+    ctx.fillText(Math.round(amount * 100) + '%', x + 315, y + 17);
+    ctx.restore();
+  }
+
   function render() {
     ctx.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
@@ -570,6 +650,7 @@ export function startGolfGame(mount) {
       ctx.fillText(dragging ? 'RELEASE TO SHOOT' : 'DRAG FROM ANYWHERE · RELEASE TO SHOOT', WIDTH / 2, HEIGHT - 42);
     }
     drawAim();
+    drawPowerMeter();
     if (dragging && pointer) {
       ctx.strokeStyle = '#f7ffe4b8'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 10, 0, TAU); ctx.stroke();

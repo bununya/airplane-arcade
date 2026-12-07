@@ -2,6 +2,8 @@ Airplane is a local arcade collection for Windows, designed for quick games on o
 
 ### This release
 
+- Golf now uses gentler slope-correct rolling, smaller physics steps, and speed-sensitive cup capture. Fast arrivals bounce off the cup lip; slower shots drop in.
+- Added a live shot-power meter, three scenic course palettes, and gradually steeper terrain and stronger wind as holes progress.
 - Team groups now start together in evenly spaced map corners, with the teams randomly assigned to corners each round.
 - Duos and Trios now each have four teams: 2v2v2v2 and 3v3v3v3. Persistent P1/P2/P3 markers identify human players in every mode.
 - Added the Teams tab: bot teammates fill open slots, teammates share a color and cannot damage each other.

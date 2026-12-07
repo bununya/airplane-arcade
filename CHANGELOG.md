@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.0
+
+- Improved Golf rolling with slope-correct gravity and speed-based turf drag, so the ball carries across hills and settles on flatter ground.
+- Added small physics steps to prevent fast shots from tunneling through the course and cup.
+- Cup capture now depends on approach speed: controlled shots drop in while overly fast shots bounce off the lip.
+- Added a live shot-power meter, three course color palettes, and steadily increasing terrain and wind difficulty.
+
 ## 1.13.2
 
 - Teams now start together in four evenly spaced corners. Team-to-corner assignments are randomized each round.
