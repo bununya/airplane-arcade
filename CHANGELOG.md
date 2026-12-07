@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.2
+
+- Speed boosts last eight seconds, show a countdown, leave a green exhaust trail, and keep fired bullets slightly faster than the boosted tank.
+- Shield pickups collected while shielded add another block and another visible ring.
+
 ## 1.12.1
 
 - Added Left Shift, R, and Alt as alternate fire keys for the WASD Tanks controls. The setup dropdown remains labeled WASD + Q.

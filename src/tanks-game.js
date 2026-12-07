@@ -249,11 +249,13 @@ function makeTank(player, col, row, maze, paletteIndex = player) {
     reloadTimer: 0,
     recoil: 0,
     speedBoost: false,
+    speedUntil: 0,
     trailTimer: randomBetween(0, .06),
     power: null,
     powerUntil: 0,
     powerClock: 0,
     powerUses: 0,
+    shieldCharges: 0,
     powerQueue: []
   };
 }
@@ -295,14 +297,20 @@ function activateQueuedPower(tank) {
   const next = tank.powerQueue?.shift();
   tank.power = next?.type || null;
   tank.powerUses = next ? next.uses : 0;
+  tank.shieldCharges = next?.type === 'shield' ? (next.shieldCharges || 0) : 0;
   tank.powerUntil = next?.type === 'shield' ? Infinity : 0;
   tank.powerClock = 0;
 }
 
 function queuePower(tank, type) {
+  if (type === 'shield' && tank.power === 'shield') {
+    tank.shieldCharges = (tank.shieldCharges || 0) + 1;
+    return true;
+  }
   if (!tank.power) {
     tank.power = type;
     tank.powerUses = powerUsesFor(type);
+    tank.shieldCharges = 0;
     tank.powerUntil = type === 'shield' ? Infinity : 0;
     return true;
   }
@@ -394,7 +402,7 @@ function createTanks(maze, playerCount = 2, humanPlayerCount = playerCount, huma
   });
 }
 
-function drawTank(ctx, tank) {
+function drawTank(ctx, tank, simTime = 0) {
   if (tank.exploding) return;
   const palette = PALETTES[tank.paletteIndex ?? (tank.player % PALETTES.length)];
   const recoil = Math.max(0, Math.min(1, tank.recoil / .15));
@@ -537,24 +545,30 @@ function drawTank(ctx, tank) {
   ctx.fill();
 
   if (tank.power === 'shield') {
-    ctx.strokeStyle = '#42a5ff';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 24, 0, TAU);
-    ctx.stroke();
+    for (let charge = 0; charge <= (tank.shieldCharges || 0); charge += 1) {
+      ctx.strokeStyle = charge === 0 ? '#42a5ff' : '#91d0ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24 + charge * 5, 0, TAU);
+      ctx.stroke();
+    }
   }
   if (tank.speedBoost) {
     ctx.strokeStyle = POWERS.speed.color;
     ctx.lineWidth = 2;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.arc(0, 0, 25, 0, TAU);
+    ctx.arc(0, 0, tank.power === 'shield' ? 31 + (tank.shieldCharges || 0) * 5 : 25, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
   }
   ctx.restore();
-  if (tank.power) drawPowerBadge(ctx, tank.x, tank.y - 29 * tank.scale, tank.power, tank.powerUses,
+  const badgeY = tank.y - Math.max(25, tank.radius + 10);
+  if (tank.power) drawPowerBadge(ctx, tank.x, badgeY + (tank.speedBoost ? 14 : 0), tank.power,
+    tank.power === 'shield' && tank.shieldCharges > 0 ? tank.shieldCharges + 1 : tank.powerUses,
     null, tank.powerQueue?.length || 0);
+  if (tank.speedBoost) drawPowerBadge(ctx, tank.x, badgeY,
+    'speed', 0, Math.max(0, tank.speedUntil - simTime));
 }
 
 function drawPowerIcon(ctx, x, y, type, radius = 13) {
@@ -588,6 +602,8 @@ function drawPowerBadge(ctx, x, y, type, uses, secondsLeft = null, queuedCount =
   ctx.save();
   const label = type === 'shield' && secondsLeft !== null
     ? power.label + ' ' + Math.max(0, secondsLeft) + 's'
+    : type === 'speed' && secondsLeft !== null
+      ? power.label + ' ' + Math.ceil(secondsLeft) + 's'
     : power.label + (uses > 0 ? ' ×' + uses : '') + (queuedCount ? ' +' + queuedCount : '');
   ctx.font = '700 7px Consolas, monospace';
   const width = ctx.measureText(label).width + 8;
@@ -654,6 +670,12 @@ function collidesWithWall(x, y, radius, maze) {
 
 function tankMaxSpeed(tank, maze) {
   return TINY_MAP_MOVE_SPEED * (tank.speedScale || 1) * (maze.movementScale || 1);
+}
+
+function bulletSpeedFor(tank, baseSpeed, type = 'normal') {
+  if (!tank.speedBoost || type === 'rocket' || type === 'laser') return baseSpeed;
+  const boostedTankSpeed = TINY_MAP_MOVE_SPEED * (tank.speedScale || 1) * (tank.movementScale || 1);
+  return Math.max(baseSpeed, boostedTankSpeed * 1.06);
 }
 
 function moveTank(tank, dt, keys, profile, maze, mouseTarget, botInput = null) {
@@ -940,7 +962,8 @@ function makeBullet(tank, player, angle, simTime, options = {}) {
   const dy = Math.sin(angle);
   const side = options.side || 0;
   const radius = options.radius ?? BULLET_RADIUS;
-  const speed = options.speed ?? BULLET_SPEED * (tank.movementScale || 1);
+  const type = options.type || 'normal';
+  const speed = bulletSpeedFor(tank, options.speed ?? BULLET_SPEED * (tank.movementScale || 1), type);
   return {
     x: tank.x + dx * (tank.radius + radius + 1) - dy * side,
     y: tank.y + dy * (tank.radius + radius + 1) + dx * side,
@@ -952,7 +975,7 @@ function makeBullet(tank, player, angle, simTime, options = {}) {
     radius,
     lifetime: options.lifetime || BULLET_LIFETIME,
     fadeDuration: options.fadeDuration || .55,
-    type: options.type || 'normal',
+    type,
     weapon: options.weapon || options.type || 'normal',
     trail: options.type === 'laser' ? [] : null,
     targetPlayer: options.targetPlayer ?? null,
@@ -1477,13 +1500,16 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function collectPowerups() {
     powerups = powerups.filter((powerup) => {
       const tankIndex = tanks.findIndex((tank) => !tank.exploding
-        && (powerup.type === 'speed' ? !tank.speedBoost : (!tank.power || tank.powerQueue.length < MAX_POWER_QUEUE))
+        && (powerup.type === 'speed' ? !tank.speedBoost
+          : (powerup.type === 'shield' && tank.power === 'shield')
+            || (!tank.power || tank.powerQueue.length < MAX_POWER_QUEUE))
         && Math.hypot(tank.x - powerup.x, tank.y - powerup.y) < tank.radius + 14);
       if (tankIndex < 0) return true;
       const tank = tanks[tankIndex];
       if (powerup.type === 'speed') {
         tank.speedBoost = true;
         tank.speedScale = 1.25;
+        tank.speedUntil = simTime + 8;
       } else queuePower(tank, powerup.type);
       tank.powerClock = simTime;
       tank.cooldown = Math.min(tank.cooldown, .12);
@@ -1564,16 +1590,23 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function spawnTankTrail(tank, dt, movedDistance) {
     tank.trailTimer -= dt;
     if (movedDistance < .6 || Math.hypot(tank.vx, tank.vy) < 32 || tank.trailTimer > 0) return;
-    tank.trailTimer = .075;
-    const angle = tank.angle + Math.PI + randomBetween(-.38, .38);
-    const speed = randomBetween(8, 28);
+    const boosted = tank.speedBoost;
+    tank.trailTimer = boosted ? .05 : .075;
+    const angle = tank.angle + Math.PI + randomBetween(boosted ? -.2 : -.38, boosted ? .2 : .38);
+    const speed = boosted ? randomBetween(30, 58) : randomBetween(8, 28);
+    const color = boosted
+      ? ['#58df78', '#9cf7a8', '#d7ffb1'][Math.floor(Math.random() * 3)]
+      : '#a4a6a9';
     particles.push({
       x: tank.x - Math.cos(tank.angle) * tank.radius * .72,
       y: tank.y - Math.sin(tank.angle) * tank.radius * .72,
       vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-      life: randomBetween(.15, .27), maxLife: .27,
-      size: randomBetween(1.1, 2.3), alpha: .32,
-      color: '#a4a6a9'
+      life: boosted ? randomBetween(.22, .36) : randomBetween(.15, .27),
+      maxLife: boosted ? .36 : .27,
+      size: boosted ? randomBetween(1.8, 3) : randomBetween(1.1, 2.3),
+      alpha: boosted ? .68 : .32,
+      glow: boosted,
+      color
     });
   }
 
@@ -1853,7 +1886,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (decisionDue && !tank.power && brain.sprayShotsLeft <= 0 && brain.sprayCooldownUntil <= simTime
       && target && hasSight && !dodging && tank.ammo >= 3 && targetDistance < maze.cell * 2.8
       && Math.random() < .2) {
-      const leadTime = projectileInterceptTime(tank, target, BULLET_SPEED * (maze.movementScale || 1));
+      const leadTime = projectileInterceptTime(tank, target,
+        bulletSpeedFor(tank, BULLET_SPEED * (maze.movementScale || 1)));
       brain.sprayCenterAngle = Math.atan2(target.y + target.vy * leadTime - tank.y,
         target.x + target.vx * leadTime - tank.x);
       brain.sprayShotsLeft = 3;
@@ -1917,11 +1951,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       brain.fireCheckIn = tank.power === 'rapid' ? randomBetween(.06, .11) : randomBetween(.14, .24);
       if (!dodging && target && hasSight && (brain.targetKind === 'enemy' || atSafeSpot || reverseFiring)) {
         const mapScale = maze.movementScale || 1;
+        const baseProjectileSpeed = tank.power === 'spread' ? 218 * mapScale
+          : tank.power === 'railgun' ? 245 * mapScale
+            : BULLET_SPEED * mapScale;
         const projectileSpeed = tank.power === 'rocket' ? tankMaxSpeed(tank, maze)
           : tank.power === 'laser' ? LASER_SPEED
-            : tank.power === 'spread' ? 218 * mapScale
-              : tank.power === 'railgun' ? 245 * mapScale
-                : BULLET_SPEED * mapScale;
+            : bulletSpeedFor(tank, baseProjectileSpeed);
         const leadTime = tank.power === 'rocket' ? .04 : projectileInterceptTime(tank, target, projectileSpeed);
         let aimX = target.x + target.vx * leadTime;
         let aimY = target.y + target.vy * leadTime;
@@ -2003,6 +2038,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function consumeShield(tank) {
+    if (tank.power === 'shield' && tank.shieldCharges > 0) {
+      tank.shieldCharges -= 1;
+      return;
+    }
     activateQueuedPower(tank);
   }
 
@@ -2152,6 +2191,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   function update(dt) {
     simTime += dt;
+    for (const tank of tanks) {
+      if (!tank.speedBoost || simTime < tank.speedUntil) continue;
+      tank.speedBoost = false;
+      tank.speedScale = 1;
+      tank.speedUntil = 0;
+    }
     if (matchOver) {
       updateParticles(dt);
       return;
@@ -2230,7 +2275,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     tanks.forEach((tank) => drawLaserAim(ctx, tank, maze));
     powerups.forEach((powerup) => drawPowerup(ctx, powerup));
     bullets.forEach((bullet) => drawBullet(ctx, bullet));
-    tanks.forEach((tank) => drawTank(ctx, tank));
+    tanks.forEach((tank) => drawTank(ctx, tank, simTime));
     for (const explosion of explosions) {
       const progress = explosion.age / explosion.life;
       const scale = explosion.scale || 1;
@@ -2280,6 +2325,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     for (const particle of particles) {
       ctx.globalAlpha = (particle.alpha ?? 1) * Math.max(0, particle.life / particle.maxLife);
       ctx.fillStyle = particle.color;
+      if (particle.glow) {
+        ctx.shadowColor = particle.color;
+        ctx.shadowBlur = 7;
+      }
       if (particle.shape === 'fragment') {
         ctx.save();
         ctx.translate(particle.x, particle.y);
@@ -2291,6 +2340,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         ctx.arc(particle.x, particle.y, particle.size || 4.5, 0, TAU);
         ctx.fill();
       }
+      ctx.shadowBlur = 0;
     }
     ctx.globalAlpha = 1;
 
