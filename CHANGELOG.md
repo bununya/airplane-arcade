@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.1
+
+- Added Left Shift, R, and Alt as alternate fire keys for the WASD Tanks controls. The setup dropdown remains labeled WASD + Q.
+
 ## 1.12.0
 
 - Changed Tanks controls to WASD + Q and arrows + Space; removed YGHJ controls. A third player can use mouse steering and click-to-fire.

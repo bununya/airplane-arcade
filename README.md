@@ -26,7 +26,7 @@ Installed copies check GitHub Releases when they open, download stable updates i
 
 For Timebomb, Player 1 uses WASD and Player 2 uses the arrow keys.
 
-For Tanks, choose unique controls for each player in setup: WASD to move and Q to fire, arrow keys to move and Space to fire, or mouse steering with click to fire.
+For Tanks, choose unique controls for each player in setup: WASD to move and Q, Left Shift, R, or Alt to fire, arrow keys to move and Space to fire, or mouse steering with click to fire. The WASD setup option remains labeled “WASD + Q.”
 
 For Golf, drag backward from anywhere on the screen and release to take a shot.
 

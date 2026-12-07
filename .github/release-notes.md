@@ -2,6 +2,7 @@ Airplane is a local arcade collection for Windows, designed for quick games on o
 
 ### This release
 
+- WASD Tanks controls can now fire with Q, Left Shift, R, or Alt. The setup option remains labeled WASD + Q.
 - Tanks uses WASD + Q or arrows + Space; the old YGHJ option is removed. Bots sometimes back away while shooting, cannon shots stop when a wall blocks the muzzle, and rockets home near rather than directly at their target.
 - Replaced Double with Rapid Fire, which doubles the firing rate for one magazine. Added a Speed pickup that boosts movement by 25% for the round.
 - Golf cups are smaller and shift along the flat end section. Balls get stronger, slope-aware bounces and keep rolling on gentle slopes.

@@ -39,7 +39,8 @@ function getMapDimensions(sizeName = 'classic', playerCount = 2) {
 const CONTROL_PROFILES = {
   wasd: {
     label: 'WASD + Q',
-    forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD', shoot: ['KeyQ']
+    forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD',
+    shoot: ['KeyQ', 'ShiftLeft', 'KeyR', 'AltLeft', 'AltRight']
   },
   arrows: {
     label: 'ARROWS + SPACE',
