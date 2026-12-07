@@ -364,33 +364,20 @@ function chooseTeamSpawnCells(maze, humanCount, botCount) {
 }
 
 function chooseGroupedTeamSpawnCells(maze, teamCount, teamSize) {
-  const sides = [
-    Array.from({ length: maze.cols }, (_, col) => ({ col, row: 0 })),
-    Array.from({ length: maze.rows - 1 }, (_, index) => ({ col: maze.cols - 1, row: index + 1 })),
-    Array.from({ length: maze.cols - 1 }, (_, index) => ({ col: maze.cols - 2 - index, row: maze.rows - 1 })),
-    Array.from({ length: Math.max(0, maze.rows - 2) }, (_, index) => ({ col: 0, row: maze.rows - 2 - index }))
+  const right = maze.cols - 1;
+  const bottom = maze.rows - 1;
+  const corners = [
+    [{ col: 0, row: 0 }, { col: 1, row: 0 }, { col: 0, row: 1 }],
+    [{ col: right, row: 0 }, { col: right - 1, row: 0 }, { col: right, row: 1 }],
+    [{ col: right, row: bottom }, { col: right - 1, row: bottom }, { col: right, row: bottom - 1 }],
+    [{ col: 0, row: bottom }, { col: 1, row: bottom }, { col: 0, row: bottom - 1 }]
   ];
-  const candidates = sides.flatMap((side) => Array.from({ length: Math.max(0, side.length - teamSize + 1) }, (_, start) => ({
-    cells: side.slice(start, start + teamSize)
-  })));
-  const occupied = [];
-  const grouped = [];
-  const shuffled = [...candidates];
+  const shuffled = corners.slice(0, teamCount);
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
     const swapIndex = Math.floor(Math.random() * (index + 1));
     [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
   }
-  for (let team = 0; team < teamCount; team += 1) {
-    let pickIndex = shuffled.findIndex((candidate) => candidate.cells.every((cell) =>
-      occupied.every((other) => Math.abs(cell.col - other.col) + Math.abs(cell.row - other.row) >= 2)));
-    if (pickIndex < 0) pickIndex = shuffled.findIndex((candidate) => candidate.cells.every((cell) =>
-      occupied.every((other) => cell.col !== other.col || cell.row !== other.row)));
-    if (pickIndex < 0) pickIndex = 0;
-    const [chosen] = shuffled.splice(pickIndex, 1);
-    grouped.push(...chosen.cells);
-    occupied.push(...chosen.cells);
-  }
-  return grouped;
+  return shuffled.flatMap((corner) => corner.slice(0, teamSize));
 }
 
 function resolvePaletteIndices(playerCount, humanPlayerCount, humanColorIndices = []) {

@@ -10,7 +10,7 @@ Pass the bomb by touching the other player before the timer runs out. Choose Fla
 
 ### Tanks
 
-Drive through a changing gray maze, ricochet shots off walls, and be the last tank standing. Battle supports up to 24 bots, and Survival waves grow to 24 bots. Teams has Duos (four teams of two) and Trios (four teams of three); choose one to three local teammates and bots fill any open spots on your team. Teammates share colors and cannot damage each other. Persistent P1/P2/P3 markers identify human players in every mode. The Tiny maze scales with the number of players, and Tanks has seven kinds of power-ups.
+Drive through a changing gray maze, ricochet shots off walls, and be the last tank standing. Battle supports up to 24 bots, and Survival waves grow to 24 bots. Teams has Duos (four teams of two) and Trios (four teams of three); choose one to three local teammates and bots fill any open spots on your team. Teammates share colors and cannot damage each other. Teams spawn together in evenly spaced corners, randomly assigned each round. Persistent P1/P2/P3 markers identify human players in every mode. The Tiny maze scales with the number of players, and Tanks has seven kinds of power-ups.
 
 ### Golf
 

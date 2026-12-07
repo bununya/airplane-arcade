@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.2
+
+- Teams now start together in four evenly spaced corners. Team-to-corner assignments are randomized each round.
+
 ## 1.13.1
 
 - Duos and Trios now each have four teams: 2v2v2v2 or 3v3v3v3. Persistent P1/P2/P3 markers identify human players in every mode.
