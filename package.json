@@ -1,7 +1,7 @@
 {
   "name": "tanks-arcade",
-  "version": "2.0.0",
-  "description": "A local Windows tank arcade with free-for-all, team battles, Survival, King of the Hill, and Capture the Flag.",
+  "version": "2.0.1",
+  "description": "A local Windows tank arcade with Battle, Survival, King of the Hill, Capture the Flag, and Soccer.",
   "main": "main.js",
   "author": "Bununya",
   "license": "MIT",

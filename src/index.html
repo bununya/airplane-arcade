@@ -20,6 +20,7 @@
         <button type="button" class="game-mode-tab" data-game="survival" aria-pressed="false">SURVIVAL</button>
         <button type="button" class="game-mode-tab" data-game="hill" aria-pressed="false">KING OF THE HILL</button>
         <button type="button" class="game-mode-tab" data-game="ctf" aria-pressed="false">CAPTURE THE FLAG</button>
+        <button type="button" class="game-mode-tab" data-game="soccer" aria-pressed="false">SOCCER</button>
       </nav>
       <button id="settingsNav" class="settings-nav-button" type="button" aria-label="Open settings" title="Settings"><span aria-hidden="true">⚙</span></button>
     </header>
@@ -28,14 +29,13 @@
       <div class="setup-preview">
         <div id="tanksSetupPreview" class="game-preview tanks-setup-preview">
           <canvas id="tanksPreviewCanvas" width="1200" height="600" aria-label="Tank maze preview"></canvas>
-          <div class="preview-caption"><span id="previewModeLabel">BATTLE</span><span>LOCAL ARCADE</span></div>
+          <div class="preview-caption"><span id="previewModeLabel">BATTLE</span></div>
         </div>
       </div>
 
       <section id="tanksSettings" class="setup-panel" aria-label="Match settings">
         <div id="modeSummary" class="mode-summary">
           <span id="modeEyebrow" class="setting-title">BATTLE</span>
-          <strong id="modeHeadline">Last tank standing.</strong>
           <span id="modeDescription">Play free-for-all or team battles with friends and bots.</span>
           <div id="survivalRecord" class="survival-record is-hidden" aria-label="Survival high score"></div>
         </div>
@@ -47,8 +47,18 @@
             <button class="tanks-size-button" type="button" data-team-size="1" aria-pressed="false">SOLO TEAMS</button>
             <button class="tanks-size-button" type="button" data-team-size="2" aria-pressed="false">DUOS</button>
             <button class="tanks-size-button" type="button" data-team-size="3" aria-pressed="false">TRIOS</button>
+            <button class="tanks-size-button" type="button" data-team-size="4" aria-pressed="false">4V4</button>
           </div>
           <p id="teamModeHint" class="team-mode-hint">Free-for-all. Up to 24 bots.</p>
+        </div>
+
+        <div id="battleRoundsSetting" class="setting-block battle-rounds-setting">
+          <div class="objective-timer-heading">
+            <label class="setting-title" for="battleRoundsToWin">FIRST TO</label>
+            <strong id="battleRoundsValue">8 WINS</strong>
+          </div>
+          <input id="battleRoundsToWin" type="range" min="1" max="20" step="1" value="8" aria-label="Battle rounds to win">
+          <div class="range-ends"><span>1</span><span>20</span></div>
         </div>
 
         <div id="objectiveTimerSetting" class="setting-block objective-timer-setting is-hidden">
@@ -57,7 +67,6 @@
             <strong id="objectiveDurationValue">3:00</strong>
           </div>
           <input id="objectiveMatchDuration" type="range" min="30" max="300" step="30" value="180" aria-label="Match time limit">
-          <div class="range-ends"><span>0:30</span><span>5:00</span></div>
         </div>
 
         <div id="tanksPlayerSetting" class="tanks-player-setting">

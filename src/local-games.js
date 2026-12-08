@@ -5,13 +5,17 @@ const modeNames = {
   battle: 'BATTLE',
   survival: 'SURVIVAL',
   hill: 'KING OF THE HILL',
-  ctf: 'CAPTURE THE FLAG'
+  ctf: 'CAPTURE THE FLAG',
+  soccer: 'SOCCER'
 };
 const teamCount = 4;
 let selectedTanksMode = 'battle';
 let selectedTanksPlayerCount = 2;
 let selectedBotCount = 0;
 let battleTeamSize = 0;
+let battleRoundsToWin = 8;
+let soccerTeamSize = 2;
+let soccerGoalsToWin = 5;
 let objectiveTeamSize = 2;
 let objectiveMatchDuration = 180;
 let botCountTouched = false;
@@ -25,9 +29,14 @@ function isObjectiveMode() {
   return selectedTanksMode === 'hill' || selectedTanksMode === 'ctf';
 }
 
+function currentTeamCount() {
+  return selectedTanksMode === 'soccer' ? 2 : teamCount;
+}
+
 function currentTeamSize() {
   if (selectedTanksMode === 'battle') return battleTeamSize;
   if (isObjectiveMode()) return objectiveTeamSize;
+  if (selectedTanksMode === 'soccer') return soccerTeamSize;
   return 0;
 }
 
@@ -43,6 +52,7 @@ function formatDuration(seconds) {
 
 function maxHumanPlayers() {
   if (selectedTanksMode === 'survival') return 3;
+  if (selectedTanksMode === 'soccer') return Math.min(3, currentTeamSize() * 2);
   const size = currentTeamSize();
   if (!size || size === 1) return 3;
   return size;
@@ -52,7 +62,8 @@ function botLimits() {
   const size = currentTeamSize();
   if (selectedTanksMode === 'survival') return { min: 0, max: 0 };
   if (!size) return { min: selectedTanksPlayerCount === 1 ? 1 : 0, max: 24 };
-  const max = Math.min(24, teamCount * size - selectedTanksPlayerCount);
+  const max = Math.min(selectedTanksMode === 'soccer' ? 8 : 24,
+    currentTeamCount() * size - selectedTanksPlayerCount);
   const min = Math.max(0, size + 1 - selectedTanksPlayerCount);
   return { min: Math.min(min, max), max };
 }
@@ -61,7 +72,8 @@ function defaultBotCount() {
   if (selectedTanksMode === 'survival') return 0;
   const size = currentTeamSize();
   if (!size) return selectedTanksPlayerCount === 1 ? 1 : 0;
-  return Math.min(24, teamCount * size - selectedTanksPlayerCount);
+  return Math.min(selectedTanksMode === 'soccer' ? 8 : 24,
+    currentTeamCount() * size - selectedTanksPlayerCount);
 }
 
 function drawTanksSetupPreview() {
@@ -70,8 +82,8 @@ function drawTanksSetupPreview() {
   const survival = mode === 'survival';
   drawTanksPreview($('tanksPreviewCanvas'), 'tiny', selectedTanksPlayerCount,
     survival ? Math.max(2, selectedTanksPlayerCount) : selectedBotCount, selectedTankColors,
-    { mode, survival, objectiveMode: mode === 'hill' || mode === 'ctf',
-      teamMode: teamSize > 0, teamSize: teamSize || 1, teamCount });
+    { mode, survival, objectiveMode: mode === 'hill' || mode === 'ctf', soccerMode: mode === 'soccer',
+      teamMode: teamSize > 0, teamSize: teamSize || 1, teamCount: currentTeamCount() });
   $('previewModeLabel').textContent = modeNames[mode];
 }
 
@@ -92,27 +104,31 @@ function refreshSurvivalRecord() {
 
 function modeCopy() {
   if (selectedTanksMode === 'survival') return {
-    eyebrow: 'SURVIVAL', headline: 'Face harder waves.',
+    eyebrow: 'SURVIVAL',
     description: 'Keep your team alive and set a new high score.'
   };
   if (selectedTanksMode === 'hill') return {
-    eyebrow: 'KING OF THE HILL', headline: 'Hold the crown zone.',
+    eyebrow: 'KING OF THE HILL',
     description: 'Earn 5 points each second your team controls the hill. Takedowns are worth 5.'
   };
   if (selectedTanksMode === 'ctf') return {
-    eyebrow: 'CAPTURE THE FLAG', headline: 'Bring the flag home.',
+    eyebrow: 'CAPTURE THE FLAG',
     description: 'Carry the center flag to your marked base for 50 points. Takedowns are worth 5.'
   };
+  if (selectedTanksMode === 'soccer') return {
+    eyebrow: 'SOCCER',
+    description: `Two teams · up to ${soccerTeamSize} per side · first to ${soccerGoalsToWin} goals.`
+  };
   if (battleTeamSize === 2) return {
-    eyebrow: 'BATTLE · DUOS', headline: 'Fight as a team.',
+    eyebrow: 'BATTLE · DUOS',
     description: 'Four teams of two. Last team standing earns the point.'
   };
   if (battleTeamSize === 3) return {
-    eyebrow: 'BATTLE · TRIOS', headline: 'Fight as a team.',
+    eyebrow: 'BATTLE · TRIOS',
     description: 'Four teams of three. Last team standing earns the point.'
   };
   return {
-    eyebrow: 'BATTLE', headline: 'Last tank standing.',
+    eyebrow: 'BATTLE',
     description: 'Play free-for-all with friends and bots.'
   };
 }
@@ -120,32 +136,40 @@ function modeCopy() {
 function refreshModeCopy() {
   const copy = modeCopy();
   $('modeEyebrow').textContent = copy.eyebrow;
-  $('modeHeadline').textContent = copy.headline;
   $('modeDescription').textContent = copy.description;
   $('playerSettingLabel').textContent = usesTeams() && currentTeamSize() > 1 ? 'YOUR TEAM' : 'LOCAL PLAYERS';
-  $('formatLabel').textContent = selectedTanksMode === 'battle' ? 'BATTLE FORMAT' : 'TEAM FORMAT';
+  $('formatLabel').textContent = selectedTanksMode === 'battle' ? 'BATTLE FORMAT'
+    : selectedTanksMode === 'soccer' ? 'TEAM SIZE' : 'TEAM FORMAT';
   $('teamModeHint').textContent = currentTeamSize() === 0
     ? 'Free-for-all. Add up to 24 bots.'
+    : selectedTanksMode === 'soccer'
+      ? 'Two teams. Fill open spots with bots.'
     : isObjectiveMode()
-      ? `${teamCount} ${currentTeamSize() === 1 ? 'solo teams' : `teams of ${currentTeamSize()}`} · Bots fill open slots.`
-      : `${teamCount} teams of ${currentTeamSize()} · Bots fill open slots.`;
+      ? `${currentTeamCount()} ${currentTeamSize() === 1 ? 'solo teams' : `teams of ${currentTeamSize()}`} · Bots fill open slots.`
+      : `${currentTeamCount()} teams of ${currentTeamSize()} · Bots fill open slots.`;
+  const target = selectedTanksMode === 'soccer' ? soccerGoalsToWin : battleRoundsToWin;
+  $('battleRoundsToWin').value = String(target);
+  $('battleRoundsValue').textContent = `${target} ${selectedTanksMode === 'soccer' ? 'GOALS' : target === 1 ? 'WIN' : 'WINS'}`;
   $('startButton').innerHTML = selectedTanksMode === 'battle' ? 'PLAY BATTLE <span>↗</span>'
     : selectedTanksMode === 'survival' ? 'PLAY SURVIVAL <span>↗</span>'
       : selectedTanksMode === 'hill' ? 'PLAY KING OF THE HILL <span>↗</span>'
-        : 'PLAY CAPTURE THE FLAG <span>↗</span>';
+        : selectedTanksMode === 'ctf' ? 'PLAY CAPTURE THE FLAG <span>↗</span>'
+          : 'PLAY SOCCER <span>↗</span>';
   $('otherGameTitle').textContent = modeNames[selectedTanksMode];
 }
 
 function refreshFormatOptions() {
   const battle = selectedTanksMode === 'battle';
+  const soccer = selectedTanksMode === 'soccer';
   $('modeFormatSetting').classList.toggle('is-hidden', selectedTanksMode === 'survival');
+  $('battleRoundsSetting').classList.toggle('is-hidden', !battle && !soccer);
   $('objectiveTimerSetting').classList.toggle('is-hidden', !isObjectiveMode());
   $('teamFormatOptions').querySelectorAll('[data-team-size]').forEach((button) => {
     const size = Number(button.dataset.teamSize);
-    const visible = battle ? [0, 2, 3].includes(size) : [1, 2].includes(size);
+    const visible = battle ? [0, 2, 3].includes(size) : soccer ? [1, 2, 3, 4].includes(size) : [1, 2].includes(size);
     button.classList.toggle('is-hidden', !visible);
     button.textContent = battle ? size === 0 ? 'FREE FOR ALL' : size === 2 ? 'DUOS' : 'TRIOS'
-      : size === 1 ? 'SOLO' : 'DUOS';
+      : soccer ? `${size}V${size}` : size === 1 ? 'SOLO' : 'DUOS';
     const selected = size === currentTeamSize();
     button.classList.toggle('selected', selected);
     button.setAttribute('aria-pressed', String(selected));
@@ -274,6 +298,7 @@ function selectMode(mode) {
 
 function changeTeamFormat(size) {
   if (selectedTanksMode === 'battle') battleTeamSize = [0, 2, 3].includes(size) ? size : 0;
+  else if (selectedTanksMode === 'soccer') soccerTeamSize = Math.max(1, Math.min(4, size));
   else if (isObjectiveMode()) objectiveTeamSize = size === 1 ? 1 : 2;
   botCountTouched = false;
   setDefaultBotCount();
@@ -307,7 +332,8 @@ function startCurrent() {
   window.tanks?.setFullscreen(true);
   activeGame = startTanksGame($('otherGameMount'), 'tiny', selectedTanksPlayerCount,
     selectedControlIds, selectedBotCount, selectedTankColors,
-    { mode: selectedTanksMode, teamSize, teamCount, matchDurationSeconds: objectiveMatchDuration });
+    { mode: selectedTanksMode, teamSize, teamCount: currentTeamCount(), matchDurationSeconds: objectiveMatchDuration,
+      targetWins: battleRoundsToWin, targetGoals: soccerGoalsToWin });
   return true;
 }
 
@@ -357,6 +383,13 @@ $('tanksBotCount').addEventListener('change', refreshBotOptions);
 $('objectiveMatchDuration').addEventListener('input', (event) => {
   objectiveMatchDuration = Math.max(30, Math.min(300, Number(event.currentTarget.value) || 180));
   $('objectiveDurationValue').textContent = formatDuration(objectiveMatchDuration);
+});
+
+$('battleRoundsToWin').addEventListener('input', (event) => {
+  const target = Math.max(1, Math.min(20, Number(event.currentTarget.value) || 8));
+  if (selectedTanksMode === 'soccer') soccerGoalsToWin = target;
+  else battleRoundsToWin = target;
+  $('battleRoundsValue').textContent = `${target} ${selectedTanksMode === 'soccer' ? 'GOALS' : target === 1 ? 'WIN' : 'WINS'}`;
 });
 
 $('tanksSettings').querySelectorAll('[data-player-control]').forEach((select) => select.addEventListener('change', () => {
