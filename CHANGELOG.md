@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.9
+
+- Added Soul Hunter, a timed free-for-all or Duos mode with carried souls, kill transfers, respawns, colored home flags, and banked-point scoring.
+- Added glowing mini-tank ghost followers and soul transfer/banking particles.
+- Renamed King of the Hill to Gladiator and Capture the Flag to Flag Capture; removed Soccer from the mode selector.
+- Opened Survival mazes slightly by reducing internal wall density.
+- Power-up spawn frequency now scales by 1% per player or bot.
+
 ## 2.0.8
 
 - Reworked the soccer ball into a rolling honeycomb of projected hexagonal panels.

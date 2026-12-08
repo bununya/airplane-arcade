@@ -43,7 +43,7 @@ function soccerBotRole(botSlot, teamSize) {
 }
 
 function powerupSpawnRate(playerCount, objectiveMode = false) {
-  return (objectiveMode ? .75 : 1) * (1 + Math.max(0, Number(playerCount) || 0) * .005);
+  return (objectiveMode ? .75 : 1) * (1 + Math.max(0, Number(playerCount) || 0) * .01);
 }
 
 function advanceSoccerSpin(ball, dt) {
@@ -164,7 +164,7 @@ function soccerApproachPoint(ballX, ballY, goalX, goalY, distance, laneOffset = 
   };
 }
 
-function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, playerCount = 2, objectiveMode = false, soccerMode = false) {
+function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, playerCount = 2, objectiveMode = false, soccerMode = false, survivalMode = false) {
   const openObjectiveMap = objectiveMode || soccerMode;
   const { cols, rows } = getMapDimensions(sizeName, playerCount);
   const cell = Math.min((WIDTH - 44) / cols, (HEIGHT - 44) / rows);
@@ -371,6 +371,24 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
     }
   }
 
+  if (survivalMode) {
+    const extraOpen = [];
+    for (let row = 0; row < rows; row += 1) {
+      for (let col = 0; col < cols; col += 1) {
+        if (col < cols - 1 && grid[row][col].right) extraOpen.push([col, row, 'right', col + 1, row, 'left']);
+        if (row < rows - 1 && grid[row][col].bottom) extraOpen.push([col, row, 'bottom', col, row + 1, 'top']);
+      }
+    }
+    for (let index = extraOpen.length - 1; index > 0; index -= 1) {
+      const swap = Math.floor(random() * (index + 1));
+      [extraOpen[index], extraOpen[swap]] = [extraOpen[swap], extraOpen[index]];
+    }
+    extraOpen.slice(0, Math.round(cols * rows * .06)).forEach(([col, row, wall, nextCol, nextRow, opposite]) => {
+      grid[row][col][wall] = false;
+      grid[nextRow][nextCol][opposite] = false;
+    });
+  }
+
   const walls = [];
   const addWall = (horizontal, x, y) => {
     const length = cell + WALL_THICKNESS;
@@ -489,7 +507,8 @@ function makeTank(player, col, row, maze, paletteIndex = player) {
     powerClock: 0,
     powerUses: 0,
     shieldCharges: 0,
-    powerQueue: []
+    powerQueue: [],
+    carriedSouls: 0
   };
 }
 
@@ -741,6 +760,8 @@ function createTanks(maze, playerCount = 2, humanPlayerCount = playerCount, huma
       const teamIndex = spawnTeamIndex ?? Math.floor(player / options.teamSize);
       tank.teamId = `team-${teamIndex}`;
       tank.teamIndex = teamIndex;
+    } else if (options.soulMode) {
+      tank.teamIndex = player;
     }
     if (tank.isBot) tank.bot = createBotBrain();
     return tank;
@@ -1023,7 +1044,7 @@ function drawTanksPreview(canvas, sizeName = 'classic', playerCount = 2, botCoun
   const ctx = canvas.getContext('2d');
   const totalPlayers = playerCount + botCount;
   const mazePlayers = options.survival ? playerCount + MAX_SURVIVAL_BOTS : totalPlayers;
-  const maze = createMaze(sizeName, 0x54a91c3d, mazePlayers, Boolean(options.objectiveMode || options.soccerMode), Boolean(options.soccerMode));
+  const maze = createMaze(sizeName, 0x54a91c3d, mazePlayers, Boolean(options.objectiveMode || options.soccerMode), Boolean(options.soccerMode), Boolean(options.survival));
   drawBoard(ctx, maze);
   const largeMatchBlueBots = totalPlayers > 8 && !options.teamMode;
   const bluePaletteIndex = PALETTES.findIndex((palette) => palette.name === 'Blue');
@@ -1740,19 +1761,22 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const survivalMode = gameOptions.mode === 'survival';
   const soccerMode = gameOptions.mode === 'soccer';
   const objectiveMode = gameOptions.mode === 'hill' || gameOptions.mode === 'ctf';
+  const soulMode = gameOptions.mode === 'soul';
+  const timedMode = objectiveMode || soulMode;
   const botTuning = BOT_TUNING;
   const playSound = typeof gameOptions.playSound === 'function' ? gameOptions.playSound : () => {};
   const reportPauseState = typeof gameOptions.onPauseState === 'function' ? gameOptions.onPauseState : () => {};
-  const respawnMode = objectiveMode || soccerMode;
+  const respawnMode = objectiveMode || soccerMode || soulMode;
   const targetWins = gameOptions.mode === 'battle'
     ? Math.max(1, Math.min(20, Math.round(Number(gameOptions.targetWins) || 8))) : 0;
   const targetGoals = soccerMode
     ? Math.max(1, Math.min(20, Math.round(Number(gameOptions.targetGoals) || 5))) : 0;
-  const objectiveDurationSeconds = objectiveMode
+  const objectiveDurationSeconds = timedMode
     ? Math.max(30, Math.min(300, Math.round(Number(gameOptions.matchDurationSeconds) || 180))) : 0;
   const teamSize = objectiveMode
     ? (Number(gameOptions.teamSize) === 1 ? 1 : 2)
     : soccerMode ? Math.max(1, Math.min(4, Math.round(Number(gameOptions.teamSize) || 2)))
+    : soulMode ? Number(gameOptions.teamSize) === 2 ? 2 : 0
     : gameOptions.mode === 'battle' && [2, 3].includes(Number(gameOptions.teamSize)) ? Number(gameOptions.teamSize) : 0;
   const teamMode = teamSize > 0;
   const teamCount = teamMode ? (soccerMode ? 2 : objectiveMode ? DUO_TEAM_COUNT : teamSize === 2 ? DUO_TEAM_COUNT : TRIO_TEAM_COUNT) : 0;
@@ -1781,7 +1805,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     CONTROL_PROFILES[controlIds[index]] ? controlIds[index] : defaultControlIds[index]
   ));
   const controls = assignedControlIds.map((id) => CONTROL_PROFILES[id]);
-  let maze = createMaze(sizeName, Math.random() * 0xffffffff, mapPlayerCount, objectiveMode || soccerMode, soccerMode);
+  let maze = createMaze(sizeName, Math.random() * 0xffffffff, mapPlayerCount, objectiveMode || soccerMode, soccerMode, survivalMode);
   const objectiveCenter = () => ({ x: maze.left + maze.width / 2, y: maze.top + maze.height / 2 });
   const soccerCenterY = () => maze.top + (Math.floor((maze.rows - 2) / 2) + 1) * maze.cell;
   const hillBounds = () => ({ halfWidth: maze.cell * 1.416, halfHeight: maze.cell * 1.416 });
@@ -1871,7 +1895,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     '<div class="tanks-result-actions"><button class="play-button tanks-result-menu-button" type="button">BACK TO MODES</button><button class="play-button tanks-result-button" type="button">PLAY AGAIN</button></div>',
     '</div></div></div>',
     '<footer class="tanks-hud">',
-    `<div class="tanks-hud-topline"><div class="tanks-match-status">${survivalMode ? `WAVE 1 · ${botCount} BOT TEAM` : soccerMode ? `FIRST TO ${targetGoals} GOALS` : objectiveMode ? gameOptions.mode === 'hill' ? 'CONTROL THE CROWN' : '' : `FIRST TO ${targetWins}`}</div>${objectiveMode ? '<time class="tanks-match-clock" aria-label="Time remaining">3:00</time>' : ''}</div>`,
+    `<div class="tanks-hud-topline"><div class="tanks-match-status">${survivalMode ? `WAVE 1 · ${botCount} BOT TEAM` : soccerMode ? `FIRST TO ${targetGoals} GOALS` : soulMode ? 'SOUL HUNTER' : objectiveMode ? gameOptions.mode === 'hill' ? 'GLADIATOR' : '' : `FIRST TO ${targetWins}`}</div>${timedMode ? '<time class="tanks-match-clock" aria-label="Time remaining">3:00</time>' : ''}</div>`,
     `<div class="tanks-scores">${footerScores}</div>`,
     '</footer>'
   ].join('');
@@ -1896,7 +1920,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const scoreNodes = Array.from(root.querySelectorAll('.tanks-player-score'));
   const keys = new Set();
   let tanks = createTanks(maze, playerCount, humanPlayerCount, humanColorIndices,
-    { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices, objectiveMode, soccerMode,
+    { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices, objectiveMode, soccerMode, soulMode,
       botPaletteIndex: largeMatchBlueBots ? bluePaletteIndex : regularBotPaletteIndex,
       largeMatchBlueBots, bluePaletteIndex });
   resetObjectiveState();
@@ -1908,7 +1932,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   let explosions = [];
   const teamAttackOrders = new Map();
   let scores = survivalMode ? [0] : Array(teamMode ? teamCount : playerCount).fill(0);
-  let matchStats = Array.from({ length: playerCount }, () => ({ kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0 }));
+  let matchStats = Array.from({ length: playerCount }, () => ({ kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 }));
   let survivalWave = 1;
   let survivalKills = 0;
   let mapWinsOnLayout = 0;
@@ -1937,12 +1961,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   function ensureMatchStats() {
     while (matchStats.length < playerCount) {
-      matchStats.push({ kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0 });
+      matchStats.push({ kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 });
     }
   }
 
   function resetMatchStats() {
-    matchStats = Array.from({ length: playerCount }, () => ({ kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0 }));
+    matchStats = Array.from({ length: playerCount }, () => ({ kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 }));
   }
 
   function formatStatsTime(seconds) {
@@ -1953,6 +1977,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function renderResultStats(leader = null) {
     ensureMatchStats();
     const columns = soccerMode ? ['KILLS', 'TIME', 'GOALS']
+      : soulMode ? ['KILLS', 'TIME', 'BANKED']
       : survivalMode ? ['KILLS', 'TIME', 'DEATHS']
         : gameOptions.mode === 'ctf' ? ['KILLS', 'TIME', 'POINTS', 'CAPTURES']
           : gameOptions.mode === 'hill' ? ['KILLS', 'TIME', 'POINTS', 'HILL']
@@ -1961,6 +1986,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       : column === 'TIME' ? formatStatsTime(stats.aliveSeconds)
         : column === 'DEATHS' ? stats.deaths
           : column === 'CAPTURES' ? stats.flagsCaptured
+            : column === 'BANKED' ? stats.soulsBanked || 0
             : column === 'HILL' ? formatStatsTime(stats.hillSeconds) : stats.roundsWon;
     const entries = tanks.map((tank, index) => ({ tank, index }));
     const rankingValue = ({ tank, index }) => soccerMode ? matchStats[index]?.goals || 0
@@ -1972,8 +1998,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     resultStats.innerHTML = `<div class="tanks-stats-heading">FINAL STANDINGS</div><div class="tanks-stats-table-wrap"><table class="tanks-stats-table"><thead><tr><th>PLAYER</th>${columns.map((column) => `<th>${column}</th>`).join('')}</tr></thead><tbody>${entries.map(({ tank, index }) => {
       const palette = PALETTES[tank.paletteIndex] || PALETTES[0];
       const label = tank.isBot ? `BOT ${index - humanPlayerCount + 1}` : `PLAYER ${index + 1}`;
-      const stats = matchStats[index] || { kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0 };
+      const stats = matchStats[index] || { kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 };
       const scoreValue = column => column === 'POINTS' ? scores[tank.teamIndex] ?? 0
+        : column === 'BANKED' ? stats.soulsBanked || 0
         : column === 'WINS' ? scores[teamMode ? tank.teamIndex : index] ?? 0
           : column === 'GOALS' ? stats.goals : getValue(stats, column, index, tank);
       const isWinner = Boolean(leader && (leader.teamIndex !== undefined
@@ -1987,7 +2014,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     resultKicker.textContent = survivalMode ? 'SURVIVAL RUN COMPLETE' : 'MATCH COMPLETE';
     resultScore.textContent = summary;
     resultButton.textContent = 'PLAY AGAIN';
-    resultCard.dataset.resultMode = survivalMode ? 'survival' : soccerMode ? 'soccer' : gameOptions.mode === 'battle' ? 'battle' : 'objective';
+    resultCard.dataset.resultMode = survivalMode ? 'survival' : soulMode ? 'soul'
+      : soccerMode ? 'soccer' : gameOptions.mode === 'battle' ? 'battle' : 'objective';
     let accent = survivalMode ? '#e4c15b' : '#e5e5e5';
     if (leader?.teamIndex !== undefined) accent = PALETTES[teamPaletteIndices[leader.teamIndex] ?? 0]?.light || accent;
     else if (leader?.playerIndex !== undefined) accent = PALETTES[tanks[leader.playerIndex]?.paletteIndex ?? 0]?.light || accent;
@@ -2047,9 +2075,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     mouseDown = false;
     const highestScore = Math.max(...scores);
     const winners = scores.map((score, index) => score === highestScore ? index : -1).filter((index) => index >= 0);
-    showResult(winners.length !== 1 ? 'DRAW'
-      : winners[0] === 0 ? 'YOUR TEAM WINS' : `TEAM ${winners[0] + 1} WINS`,
-    'MATCH COMPLETE', winners.length === 1 ? { teamIndex: winners[0] } : null);
+    const winner = winners.length === 1 ? winners[0] : null;
+    const winnerLabel = winner === null ? 'DRAW'
+      : teamMode ? winner === 0 ? 'YOUR TEAM WINS' : `TEAM ${winner + 1} WINS`
+        : tanks[winner]?.isBot ? `BOT ${winner - humanPlayerCount + 1} WINS` : `PLAYER ${winner + 1} WINS`;
+    showResult(winnerLabel, 'MATCH COMPLETE', winner === null ? null
+      : teamMode ? { teamIndex: winner } : { playerIndex: winner });
   }
 
   function finishBattleMatch(winner) {
@@ -2083,6 +2114,27 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function updateObjectives(dt) {
+    if (soulMode) {
+      tanks.forEach((tank, index) => {
+        const carried = Math.max(0, Math.floor(tank.carriedSouls || 0));
+        if (tank.exploding || carried === 0) return;
+        const home = teamHome(tank);
+        if (Math.hypot(tank.x - home.x, tank.y - home.y) > maze.cell * .48) return;
+        const scoreIndex = teamMode ? tank.teamIndex : index;
+        scores[scoreIndex] = (scores[scoreIndex] || 0) + carried;
+        tank.carriedSouls = 0;
+        matchStats[index].soulsBanked = (matchStats[index].soulsBanked || 0) + carried;
+        updateScore();
+        const palette = PALETTES[tank.paletteIndex] || PALETTES[0];
+        addSoulBurst(home.x, home.y, palette.light, carried);
+        captureMessage = `+${carried} SOUL${carried === 1 ? '' : 'S'} BANKED`;
+        roundMessage.style.setProperty('--capture-team-color', palette.light);
+        captureMessageTimer = 1.05;
+        eliminationMessageTimer = 0;
+        playSound('score');
+      });
+      return;
+    }
     if (!objectiveMode) return;
     if (gameOptions.mode === 'hill') {
       const center = objectiveCenter();
@@ -2126,6 +2178,77 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       const pickup = tanks.findIndex((tank) => !tank.exploding
         && Math.hypot(tank.x - ctfFlag.x, tank.y - ctfFlag.y) <= tank.radius + 13);
       if (pickup >= 0) ctfFlag.carrier = pickup;
+    }
+  }
+
+  function addSoulBurst(x, y, color, count = 1) {
+    const particlesToAdd = Math.min(24, 7 + Math.max(0, count - 1) * 2);
+    for (let index = 0; index < particlesToAdd; index += 1) {
+      const angle = index * TAU / particlesToAdd + Math.random() * .18;
+      const speed = randomBetween(45, 155) * (count > 1 ? 1.12 : 1);
+      particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 28,
+        life: randomBetween(.42, .9), maxLife: .9, size: randomBetween(2.2, 4.8),
+        color: index % 3 === 0 ? '#f4ffff' : color, glow: true });
+    }
+  }
+
+  function drawSoulBase(tank) {
+    const home = teamHome(tank);
+    const palette = PALETTES[tank.paletteIndex] || PALETTES[0];
+    const scale = Math.max(.72, Math.min(1.2, maze.cell / 36));
+    const pulse = .5 + .5 * Math.sin(simTime * 3.2 + tank.player);
+    ctx.save();
+    ctx.translate(home.x, home.y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = `${palette.base}30`;
+    ctx.strokeStyle = `${palette.light}a8`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, 5, 18 + pulse * 2, 7 + pulse, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.shadowColor = palette.light; ctx.shadowBlur = 7 + pulse * 7;
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#22252b'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(0, 8); ctx.lineTo(0, -24); ctx.stroke();
+    ctx.strokeStyle = palette.light; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, 7); ctx.lineTo(0, -24); ctx.stroke();
+    const wave = Math.sin(simTime * 4 + tank.player) * 1.8;
+    ctx.fillStyle = palette.base; ctx.strokeStyle = palette.dark; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(2, -23); ctx.lineTo(19 + wave, -19); ctx.lineTo(15 + wave, -9);
+    ctx.lineTo(2, -13); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = .45 + pulse * .28;
+    ctx.fillStyle = palette.light;
+    ctx.beginPath(); ctx.arc(10, -17, 2, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSoulFollowers(tank) {
+    if (!soulMode || tank.exploding) return;
+    const count = Math.max(0, Math.floor(tank.carriedSouls || 0));
+    if (!count) return;
+    const visible = Math.min(6, count);
+    const palette = PALETTES[tank.paletteIndex] || PALETTES[0];
+    for (let index = 0; index < visible; index += 1) {
+      const angle = simTime * 1.35 + index * TAU / visible + tank.player * .72;
+      const orbit = tank.radius * (1.45 + Math.floor(index / 4) * .52);
+      const x = tank.x + Math.cos(angle) * orbit;
+      const y = tank.y - tank.radius * .75 + Math.sin(angle) * orbit * .55 + Math.sin(simTime * 3 + index) * 2.2;
+      const alpha = .5 + .18 * (.5 + .5 * Math.sin(simTime * 4 + index));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.shadowColor = palette.light; ctx.shadowBlur = 10;
+      ctx.fillStyle = palette.light;
+      ctx.beginPath(); ctx.arc(x, y, Math.max(3, tank.radius * .42), 0, TAU); ctx.fill();
+      ctx.shadowBlur = 0;
+      drawTank(ctx, { ...tank, x, y, angle: angle + Math.PI / 2, scale: tank.scale * .4,
+        radius: tank.radius * .4, recoil: 0, shieldCharges: 0, power: null, exploding: false }, simTime);
+      ctx.restore();
+    }
+    if (count > visible) {
+      ctx.save();
+      ctx.font = `700 ${Math.max(10, tank.radius * .75)}px Consolas,monospace`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#17191d';
+      ctx.strokeText(`×${count}`, tank.x, tank.y - tank.radius * 2.15);
+      ctx.fillStyle = '#f5fbff'; ctx.fillText(`×${count}`, tank.x, tank.y - tank.radius * 2.15);
+      ctx.restore();
     }
   }
 
@@ -2510,6 +2633,16 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       ctx.restore();
       return;
     }
+    if (soulMode) {
+      const seenTeams = new Set();
+      tanks.forEach((tank) => {
+        const key = teamMode ? tank.teamIndex : tank.player;
+        if (seenTeams.has(key)) return;
+        seenTeams.add(key);
+        drawSoulBase(tank);
+      });
+      return;
+    }
     if (!objectiveMode) return;
     const seenTeams = new Set();
     for (const tank of tanks) {
@@ -2561,6 +2694,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     $('.tanks-match-status').textContent = survivalMode
       ? `WAVE ${survivalWave} · ${tanks.slice(humanPlayerCount).filter((tank) => !tank.exploding).length} LEFT`
       : soccerMode ? `FIRST TO ${targetGoals} GOALS`
+      : soulMode ? 'SOUL HUNTER'
       : objectiveMode ? gameOptions.mode === 'hill' ? 'CONTROL THE CROWN' : ''
         : `FIRST TO ${targetWins}`;
     updateMatchClock();
@@ -2571,7 +2705,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     ensureMatchStats();
     teamAttackOrders.clear();
     tanks = createTanks(maze, playerCount, humanPlayerCount, humanColorIndices,
-      { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices, objectiveMode, soccerMode,
+      { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices, objectiveMode, soccerMode, soulMode,
         botPaletteIndex: playerCount > 8 && !teamMode ? bluePaletteIndex : regularBotPaletteIndex,
         largeMatchBlueBots: playerCount > 8 && !teamMode, bluePaletteIndex });
     resetObjectiveState();
@@ -2622,10 +2756,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       botCount = survivalBotsForWave(survivalWave, humanPlayerCount);
       playerCount = humanPlayerCount + botCount;
       paletteIndices = resolvePaletteIndices(playerCount, humanPlayerCount, humanColorIndices);
-      maze = createMaze(sizeName, Math.random() * 0xffffffff, mapPlayerCount, objectiveMode, false);
+      maze = createMaze(sizeName, Math.random() * 0xffffffff, mapPlayerCount, objectiveMode, false, survivalMode);
       scores = [0];
     } else {
-      maze = createMaze(sizeName, Math.random() * 0xffffffff, playerCount, objectiveMode || soccerMode, soccerMode);
+      maze = createMaze(sizeName, Math.random() * 0xffffffff, playerCount, objectiveMode || soccerMode, soccerMode, survivalMode);
       scores = Array(teamMode ? teamCount : playerCount).fill(0);
       mapWinsOnLayout = 0;
     }
@@ -2681,7 +2815,23 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     matchStats[victimIndex].deaths += 1;
     const killerIndex = Number.isInteger(cause.owner) ? cause.owner : -1;
     const killer = killerIndex >= 0 ? tanks[killerIndex] : null;
-    if (killer && killer !== victim && (!teamMode || killer.teamId !== victim.teamId)) matchStats[killerIndex].kills += 1;
+    const validKiller = killer && killer !== victim && (!teamMode || killer.teamId !== victim.teamId);
+    if (validKiller) matchStats[killerIndex].kills += 1;
+    if (soulMode) {
+      if (validKiller) {
+        const loot = Math.max(0, Math.floor(victim.carriedSouls || 0)) + 1;
+        killer.carriedSouls = Math.max(0, Math.floor(killer.carriedSouls || 0)) + loot;
+        victim.carriedSouls = 0;
+        const palette = PALETTES[killer.paletteIndex] || PALETTES[0];
+        addSoulBurst(victim.x, victim.y, palette.light, loot);
+        captureMessage = `+${loot} SOUL${loot === 1 ? '' : 'S'} STOLEN`;
+        roundMessage.style.setProperty('--capture-team-color', palette.light);
+        captureMessageTimer = 1.05;
+        eliminationMessageTimer = 0;
+      } else {
+        victim.carriedSouls = 0;
+      }
+    }
     if ((killer && !killer.isBot) || !victim.isBot) playSound('hit');
     const palette = PALETTES[victim.paletteIndex];
     const weapon = cause.weapon || 'normal';
@@ -3308,6 +3458,41 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         brain.targetPowerup = null;
       }
     }
+    if (soulMode) {
+      const carried = Math.max(0, Math.floor(tank.carriedSouls || 0));
+      const home = teamHome(tank);
+      const shouldBank = carried > 0 && (carried >= 2 || tank.ammo <= 0 || tank.reloadTimer > 0 || !enemies.length);
+      if (shouldBank) {
+        brain.targetKind = 'soul-base';
+        brain.targetPlayer = null;
+        brain.targetPoint = home;
+        brain.targetPowerup = null;
+      } else {
+        const wealthyTarget = enemies.slice().sort((a, b) => {
+          const aSouls = Math.max(0, Math.floor(a.tank.carriedSouls || 0));
+          const bSouls = Math.max(0, Math.floor(b.tank.carriedSouls || 0));
+          return (bSouls - aSouls) * maze.cell * 1.8 + a.distance - b.distance;
+        })[0];
+        const powerupWorthChasing = powerRouteAvailable && selectedPower && selectedPower.risk < 1.05
+          && (!wealthyTarget || selectedPower.distance < wealthyTarget.distance * .72);
+        if (powerupWorthChasing) {
+          brain.targetKind = 'powerup';
+          brain.targetPlayer = null;
+          brain.targetPoint = { x: selectedPower.powerup.x, y: selectedPower.powerup.y };
+          brain.targetPowerup = { col: selectedPower.powerup.col, row: selectedPower.powerup.row };
+        } else if (wealthyTarget) {
+          brain.targetKind = 'enemy';
+          brain.targetPlayer = wealthyTarget.index;
+          brain.targetPoint = { x: wealthyTarget.tank.x, y: wealthyTarget.tank.y };
+          brain.targetPowerup = null;
+        } else {
+          brain.targetKind = 'soul-base';
+          brain.targetPlayer = null;
+          brain.targetPoint = home;
+          brain.targetPowerup = null;
+        }
+      }
+    }
     if (soccerMode && soccerBall) {
       const teammates = tanks.filter((member) => member.teamIndex === tank.teamIndex);
       const botSlot = teammates.filter((member) => member.isBot).indexOf(tank);
@@ -3861,7 +4046,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       updateParticles(dt);
       return;
     }
-    if (objectiveMode) {
+    if (timedMode) {
       matchTimeRemaining = Math.max(0, matchTimeRemaining - dt);
       updateMatchClock();
       if (matchTimeRemaining <= 0) {
@@ -3946,6 +4131,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     tanks.forEach((tank) => drawLaserAim(ctx, tank, maze));
     powerups.forEach((powerup) => drawPowerup(ctx, powerup));
     bullets.forEach((bullet) => drawBullet(ctx, bullet));
+    tanks.forEach((tank) => drawSoulFollowers(tank));
     tanks.forEach((tank) => drawTank(ctx, tank, simTime));
     if (ctfFlag?.carrier !== null && ctfFlag) drawFlag(ctfFlag.x, ctfFlag.y, Math.max(.95, maze.cell / 70), true);
     tanks.slice(0, humanPlayerCount).forEach((tank) => drawHumanStartIndicator(ctx, tank));

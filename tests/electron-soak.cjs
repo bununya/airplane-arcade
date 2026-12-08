@@ -92,7 +92,7 @@ app.whenReady().then(async () => {
     await evaluate("document.getElementById('soundSettingsToggle').click()");
     assert.equal(await evaluate("document.getElementById('soundSetup').getAttribute('aria-pressed')"), 'false', 'settings can restore sound');
 
-    for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soccer']) await startMode(mode);
+    for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soul']) await startMode(mode);
 
     await evaluate(`
       document.querySelector('[data-game="battle"]').click();

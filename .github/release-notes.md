@@ -1,10 +1,11 @@
-Tanks 2.0.8 improves Soccer play and bot combat.
+Tanks 2.0.9 adds Soul Hunter and refreshes the mode lineup.
 
-- The soccer ball uses a rolling hexagonal panel pattern, and shots push it with more force.
-- Soccer results name the winning team by color. Goalkeepers track the ball, occasionally advance when it is in the far half, and can shoot at nearby attackers without chasing them away.
-- Bots sometimes line up a ricochet shot when a wall blocks their target.
-- Your own bullets can never eliminate you, even after bouncing or being deflected.
-- Power-ups spawn 0.5% faster per player or bot in the match.
+- Added Soul Hunter, a timed free-for-all or Duos mode where kills add carried souls, deaths transfer carried souls to the killer, and returning to your flag banks points.
+- Carried souls orbit as glowing, color-matched ghost tanks, with effects for transfers and banking.
+- Renamed King of the Hill to Gladiator and Capture the Flag to Flag Capture.
+- Removed Soccer from the mode selector.
+- Survival maps have slightly fewer walls.
+- Power-up spawn frequency increases 1% per player or bot in a match.
 - Pause controls and match results are cleaner than in the previous release.
 
 The Windows x64 installer checks for updates automatically. View download progress in Settings and restart when ready to install.

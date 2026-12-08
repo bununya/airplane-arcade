@@ -266,7 +266,7 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .tanks-overlay-card[data-result-mode="survival"] { border-top: 3px solid #dfb943; }
 .tanks-overlay-card[data-result-mode="battle"] { border-top: 3px solid #d8d8d8; }
 .tanks-overlay-card[data-result-mode="survival"] { --result-accent: #e4c15b; }
-.tanks-overlay-card[data-result-mode="soccer"] { --result-accent: #82c9ff; }
+.tanks-overlay-card[data-result-mode="soul"] { --result-accent: #a8dcff; }
 .tanks-result-stats { min-height: 0; display: grid; gap: 8px; }
 .tanks-stats-heading { color: #b8b8b8; font: 700 9px var(--mono); letter-spacing: .9px; }
 .tanks-stats-table-wrap { max-height: min(42vh,380px); overflow: auto; border: 1px solid #414141; border-radius: 9px; background: #202020b8; scrollbar-color: #666 #252525; }
