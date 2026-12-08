@@ -1,7 +1,7 @@
 {
-  "name": "tanks-arcade",
-  "version": "2.1.0",
-  "description": "A local Windows tank arcade with Battle, Survival, Gladiator, Flag Capture, and Soul Hunter.",
+  "name": "tanks-local-game",
+  "version": "2.1.1",
+  "description": "A local Windows tank game with Battle, Survival, Gladiator, Flag Capture, and Soul Hunter modes.",
   "main": "main.js",
   "author": "Bununya",
   "license": "MIT",
@@ -22,7 +22,7 @@
     "electron-builder": "^26.18.0"
   },
   "build": {
-    "appId": "com.airplane.arcade",
+    "appId": "com.bununya.tanks",
     "productName": "Tanks",
     "compression": "normal",
     "directories": {
@@ -50,14 +50,16 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Tanks"
+      "shortcutName": "Tanks",
+      "guid": "{a2479f75-2be3-5f8e-a1cb-7f9403a5ecbd}"
     },
     "publish": {
       "provider": "github",
       "owner": "bununya",
       "repo": "tanks",
       "releaseType": "release"
-    }
+    },
+    "companyName": "Bununya"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

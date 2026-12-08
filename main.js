@@ -4,8 +4,31 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 app.setName('Tanks');
-// Keep the pre-rebrand profile folder so local records and update state survive v2.
-app.setPath('userData', path.join(app.getPath('appData'), 'airplane-arcade'));
+const appDataPath = app.getPath('appData');
+const userDataPath = path.join(appDataPath, 'Tanks');
+const legacyUserDataPath = path.join(appDataPath, 'airplane-arcade');
+const profileMigrationMarker = path.join(userDataPath, '.legacy-profile-migrated');
+let selectedUserDataPath = userDataPath;
+try {
+  if (fs.existsSync(legacyUserDataPath) && !fs.existsSync(profileMigrationMarker)) {
+    if (fs.existsSync(userDataPath)) {
+      fs.cpSync(legacyUserDataPath, userDataPath, { recursive: true, force: false, errorOnExist: false });
+      fs.writeFileSync(profileMigrationMarker, 'complete');
+    } else {
+      try {
+        fs.renameSync(legacyUserDataPath, userDataPath);
+      } catch {
+        fs.cpSync(legacyUserDataPath, userDataPath, { recursive: true, force: false, errorOnExist: false });
+        fs.writeFileSync(profileMigrationMarker, 'complete');
+      }
+    }
+  }
+} catch (error) {
+  // Keep access to existing records if the profile cannot be migrated.
+  console.error('Could not migrate the previous Tanks profile:', error);
+  if (fs.existsSync(legacyUserDataPath)) selectedUserDataPath = legacyUserDataPath;
+}
+app.setPath('userData', selectedUserDataPath);
 const updatesSupported = app.isPackaged && process.platform === 'win32';
 let updateState = {
   supported: updatesSupported,

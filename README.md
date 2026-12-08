@@ -1,6 +1,6 @@
 # Tanks
 
-Tanks is a local arcade game for playing together on one computer. Choose a mode, set the player and bot counts, and jump straight into a match.
+Tanks is a local multiplayer tank game for Windows. Choose Battle, Survival, Gladiator, Flag Capture, or Soul Hunter, set the player and bot counts, and jump into a match.
 
 ## Modes
 

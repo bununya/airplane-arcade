@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1
+
+- Updated the repository description, package metadata, and license credit to match the current Tanks game and its creator.
+- Moved app data to a Tanks folder, migrating existing local records and settings on first launch.
+- Kept the Windows installer upgrade identity so existing installations can update in place.
+
 ## 2.1.0
 
 - Flag Capture is now a focused 1v1 mode: steal the opposing flag and return it to your base. A bot fills the opponent slot for solo players.
