@@ -58,8 +58,7 @@
       "owner": "bununya",
       "repo": "tanks",
       "releaseType": "release"
-    },
-    "companyName": "Bununya"
+    }
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
