@@ -333,7 +333,7 @@ function startCurrent() {
   activeGame = startTanksGame($('otherGameMount'), 'tiny', selectedTanksPlayerCount,
     selectedControlIds, selectedBotCount, selectedTankColors,
     { mode: selectedTanksMode, teamSize, teamCount: currentTeamCount(), matchDurationSeconds: objectiveMatchDuration,
-      targetWins: battleRoundsToWin, targetGoals: soccerGoalsToWin });
+      targetWins: battleRoundsToWin, targetGoals: soccerGoalsToWin, onMenu: returnToSetup });
   return true;
 }
 

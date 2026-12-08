@@ -246,7 +246,10 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .tanks-overlay-card { width: min(760px,94%); max-height: 91%; padding: clamp(18px,3vw,30px); display: grid; gap: 11px; overflow: hidden; border: 1px solid #ffffff2c; border-radius: 12px; background: linear-gradient(145deg,#303030,#242424); box-shadow: 0 20px 60px #0009; }
 .tanks-overlay-card strong { font: 700 23px var(--display); }
 .tanks-overlay-card > span { color: #aaa; font-size: 13px; line-height: 1.4; }
-.tanks-overlay-card .play-button { margin: 9px 0 0; }
+.tanks-result-actions { display: flex; gap: 10px; margin-top: 9px; }
+.tanks-result-actions .play-button { flex: 1; width: auto; height: 46px; margin: 0; justify-content: center; }
+.tanks-result-actions .tanks-result-menu-button { border: 1px solid #555; background: #252525; color: #e4e4e4; }
+.tanks-result-actions .tanks-result-menu-button:hover { background: #343434; }
 .tanks-overlay-card[data-result-mode="survival"] { border-top: 3px solid #dfb943; }
 .tanks-overlay-card[data-result-mode="battle"] { border-top: 3px solid #d8d8d8; }
 .tanks-overlay-card[data-result-mode="survival"] .tanks-result-title { color: #f1d36b; }

@@ -285,16 +285,15 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
   }
 
   if (soccerMode) {
-    const firstGoalRow = Math.max(0, Math.min(rows - 2, Math.floor((rows - 2) / 2)));
-    const goalRows = [firstGoalRow, firstGoalRow + 1];
-    for (const row of goalRows) {
-      grid[row][0].left = false;
-      grid[row][cols - 1].right = false;
-      if (row < rows - 1 && goalRows.includes(row + 1)) {
-        grid[row][0].bottom = false;
-        grid[row + 1][0].top = false;
-        grid[row][cols - 1].bottom = false;
-        grid[row + 1][cols - 1].top = false;
+    // Soccer is played on an open pitch. Keep only the outer boundary so the
+    // tanks and ball stay in the arena while goals sit just inside each end.
+    for (let row = 0; row < rows; row += 1) {
+      for (let col = 0; col < cols; col += 1) {
+        const tile = grid[row][col];
+        tile.top = row === 0;
+        tile.right = col === cols - 1;
+        tile.bottom = row === rows - 1;
+        tile.left = col === 0;
       }
     }
   }
@@ -447,6 +446,8 @@ function createBotBrain() {
     targetPowerup: null,
     riskMap: null,
     riskMapExpires: 0,
+    wasReloading: false,
+    reloadRetreatPoint: null,
     input: { forward: false, backward: false, left: false, right: false, shoot: false }
   };
 }
@@ -566,23 +567,25 @@ function chooseGroupedTeamSpawnCells(maze, teamCount, teamSize) {
 }
 
 function chooseSoccerSpawnCells(maze, teamSize) {
-  const centerRow = Math.floor(maze.rows / 2);
-  const rows = [Math.max(0, centerRow - 1), Math.min(maze.rows - 1, centerRow + 1),
-    Math.max(0, centerRow - 1), Math.min(maze.rows - 1, centerRow + 1)];
+  const topRow = 1;
+  const bottomRow = maze.rows - 2;
   const teamSpawns = [];
   for (let teamIndex = 0; teamIndex < 2; teamIndex += 1) {
     const rightSide = teamIndex === 1;
-    const cols = rightSide
-      ? [maze.cols - 2, maze.cols - 2, maze.cols - 3, maze.cols - 3]
-      : [1, 1, 2, 2];
-    const slots = rows.map((row, index) => ({ col: cols[index], row }));
+    const outerCol = rightSide ? maze.cols - 2 : 1;
+    const innerCol = rightSide ? maze.cols - 3 : 2;
+    const slots = [
+      { col: outerCol, row: topRow },
+      { col: outerCol, row: bottomRow },
+      { col: innerCol, row: topRow },
+      { col: innerCol, row: bottomRow }
+    ];
     for (let index = slots.length - 1; index > 0; index -= 1) {
       const swap = Math.floor(Math.random() * (index + 1));
       [slots[index], slots[swap]] = [slots[swap], slots[index]];
     }
     teamSpawns.push(...slots.slice(0, teamSize).map((cell, slot) => ({
-      ...cell, teamIndex, teamSpawnCol: rightSide ? maze.cols - 1 : 0,
-      teamSpawnRow: centerRow, slot
+      ...cell, teamIndex, teamSpawnCol: cell.col, teamSpawnRow: cell.row, slot
     })));
   }
   return teamSpawns;
@@ -1628,8 +1631,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const soccerCenterY = () => maze.top + (Math.floor((maze.rows - 2) / 2) + 1) * maze.cell;
   const hillBounds = () => ({ halfWidth: maze.cell * 1.416, halfHeight: maze.cell * 1.416 });
   const soccerGoal = (teamIndex) => {
-    const depth = maze.cell * .92;
-    const halfHeight = maze.cell * .82;
+    const depth = maze.cell * 1.04;
+    const halfHeight = maze.cell * .9;
     const centerY = soccerCenterY();
     return teamIndex === 0
       ? { left: maze.left, right: maze.left + depth, top: centerY - halfHeight, bottom: centerY + halfHeight }
@@ -1708,7 +1711,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     '<div class="tanks-overlay is-hidden" aria-live="polite"><div class="tanks-overlay-card">',
     '<strong class="tanks-result-title"></strong><span class="tanks-result-score"></span>',
     '<div class="tanks-result-stats"></div>',
-    '<button class="play-button tanks-result-button" type="button">PLAY AGAIN</button>',
+    '<div class="tanks-result-actions"><button class="play-button tanks-result-menu-button" type="button">BACK TO MODES</button><button class="play-button tanks-result-button" type="button">PLAY AGAIN</button></div>',
     '</div></div></div>',
     '<footer class="tanks-hud">',
     `<div class="tanks-hud-topline"><div class="tanks-match-status">${survivalMode ? `WAVE 1 · ${botCount} BOT TEAM` : soccerMode ? `FIRST TO ${targetGoals} GOALS` : objectiveMode ? gameOptions.mode === 'hill' ? 'CONTROL THE CROWN' : '' : `FIRST TO ${targetWins}`}</div>${objectiveMode ? '<time class="tanks-match-clock" aria-label="Time remaining">3:00</time>' : ''}</div>`,
@@ -1726,6 +1729,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const resultStats = $('.tanks-result-stats');
   const resultCard = $('.tanks-overlay-card');
   const resultButton = $('.tanks-result-button');
+  const resultMenuButton = $('.tanks-result-menu-button');
   const roundMessage = $('.tanks-round-message');
   const matchClockNode = $('.tanks-match-clock');
   const scoreNodes = Array.from(root.querySelectorAll('.tanks-player-score'));
@@ -1954,13 +1958,92 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (distance < .001) { dx = Math.cos(tank.angle); dy = Math.sin(tank.angle); distance = 1; }
     const nx = dx / distance;
     const ny = dy / distance;
-    soccerBall.x = tank.x + nx * (contact + .4);
-    soccerBall.y = tank.y + ny * (contact + .4);
-    const forwardSpeed = Math.max(0, tank.vx * nx + tank.vy * ny);
-    const impulse = Math.max(48, Math.min(280, forwardSpeed * .92));
-    soccerBall.vx = Math.max(-360, Math.min(360, soccerBall.vx + nx * impulse + tank.vx * .12));
-    soccerBall.vy = Math.max(-360, Math.min(360, soccerBall.vy + ny * impulse + tank.vy * .12));
+    const correction = contact + .45 - distance;
+    const pushX = nx * correction;
+    const pushY = ny * correction;
+    const wall = findWallHit(soccerBall, pushX, pushY, maze);
+    if (wall) {
+      const travel = Math.max(0, wall.time - .002);
+      soccerBall.x += pushX * travel;
+      soccerBall.y += pushY * travel;
+      const intoWall = soccerBall.vx * wall.nx + soccerBall.vy * wall.ny;
+      if (intoWall < 0) {
+        soccerBall.vx -= 1.25 * intoWall * wall.nx;
+        soccerBall.vy -= 1.25 * intoWall * wall.ny;
+      }
+    } else {
+      soccerBall.x += pushX;
+      soccerBall.y += pushY;
+    }
+    const closingSpeed = tank.vx * nx + tank.vy * ny - soccerBall.vx * nx - soccerBall.vy * ny;
+    const impulse = Math.max(52, Math.min(205, 52 + Math.max(0, closingSpeed) * .72));
+    const tangentSpeed = (tank.vx * -ny + tank.vy * nx) * .06;
+    soccerBall.vx += nx * impulse - ny * tangentSpeed;
+    soccerBall.vy += ny * impulse + nx * tangentSpeed;
+    limitSoccerBallSpeed(soccerBall);
     soccerBall.lastToucher = tank.player;
+  }
+
+  function limitSoccerBallSpeed(ball) {
+    const speed = Math.hypot(ball.vx, ball.vy);
+    const maxSpeed = 330;
+    if (speed > maxSpeed) {
+      ball.vx *= maxSpeed / speed;
+      ball.vy *= maxSpeed / speed;
+    }
+  }
+
+  function scoreSoccerGoal(defendingTeam) {
+    if (!soccerBall || matchOver) return;
+    const scoringTeam = 1 - defendingTeam;
+    const lastToucher = Number.isInteger(soccerBall.lastToucher) ? tanks[soccerBall.lastToucher] : null;
+    if (lastToucher?.teamIndex === scoringTeam) matchStats[soccerBall.lastToucher].goals += 1;
+    addTeamPoints(scoringTeam, 1);
+    const teamColor = PALETTES[teamPaletteIndices[scoringTeam] ?? 0];
+    captureMessage = `${teamColor.name.toUpperCase()} TEAM SCORED`;
+    roundMessage.style.setProperty('--capture-team-color', teamColor.light);
+    captureMessageTimer = .55;
+    soccerBall = makeSoccerBall();
+    beginRound({ countdown: 0, preserveCaptureMessage: true });
+    intermissionTimer = .55;
+    roundCountdown = 0;
+    if (scores[scoringTeam] >= targetGoals) finishSoccerMatch(scoringTeam);
+  }
+
+  function scoreSoccerGoalOnSegment(fromX, fromY, toX, toY) {
+    if (!soccerBall || matchOver) return false;
+    for (const defendingTeam of [0, 1]) {
+      const goal = soccerGoal(defendingTeam);
+      const bounds = {
+        left: goal.left + soccerBall.radius,
+        right: goal.right - soccerBall.radius,
+        top: goal.top + soccerBall.radius,
+        bottom: goal.bottom - soccerBall.radius
+      };
+      if (bounds.left > bounds.right || bounds.top > bounds.bottom) continue;
+      let entry = 0;
+      let exit = 1;
+      for (const [start, delta, min, max] of [
+        [fromX, toX - fromX, bounds.left, bounds.right],
+        [fromY, toY - fromY, bounds.top, bounds.bottom]
+      ]) {
+        if (Math.abs(delta) < 1e-8) {
+          if (start < min || start > max) { entry = 2; break; }
+          continue;
+        }
+        let first = (min - start) / delta;
+        let last = (max - start) / delta;
+        if (first > last) [first, last] = [last, first];
+        entry = Math.max(entry, first);
+        exit = Math.min(exit, last);
+        if (entry > exit) break;
+      }
+      if (entry <= exit && exit >= 0 && entry <= 1) {
+        scoreSoccerGoal(defendingTeam);
+        return true;
+      }
+    }
+    return false;
   }
 
   function updateSoccerBall(dt) {
@@ -1977,12 +2060,18 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       if (Math.hypot(dx, dy) < .01) break;
       const wall = findWallHit(ball, dx, dy, maze);
       if (!wall) {
-        ball.x += dx;
-        ball.y += dy;
+        const nextX = ball.x + dx;
+        const nextY = ball.y + dy;
+        if (scoreSoccerGoalOnSegment(ball.x, ball.y, nextX, nextY)) return;
+        ball.x = nextX;
+        ball.y = nextY;
         break;
       }
-      ball.x += dx * wall.time;
-      ball.y += dy * wall.time;
+      const hitX = ball.x + dx * wall.time;
+      const hitY = ball.y + dy * wall.time;
+      if (scoreSoccerGoalOnSegment(ball.x, ball.y, hitX, hitY)) return;
+      ball.x = hitX;
+      ball.y = hitY;
       const dot = ball.vx * wall.nx + ball.vy * wall.ny;
       if (dot < 0) {
         ball.vx -= 1.38 * dot * wall.nx;
@@ -2006,15 +2095,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       const fullyInside = ball.x - ball.radius >= goal.left && ball.x + ball.radius <= goal.right
         && ball.y - ball.radius >= goal.top && ball.y + ball.radius <= goal.bottom;
       if (!fullyInside) continue;
-      const scoringTeam = 1 - defendingTeam;
-      const lastToucher = Number.isInteger(ball.lastToucher) ? tanks[ball.lastToucher] : null;
-      if (lastToucher?.teamIndex === scoringTeam) matchStats[ball.lastToucher].goals += 1;
-      addTeamPoints(scoringTeam, 1);
-      captureMessage = scoringTeam === 0 ? 'HOME GOAL' : 'AWAY GOAL';
-      roundMessage.style.setProperty('--capture-team-color', PALETTES[teamPaletteIndices[scoringTeam] ?? 0].light);
-      captureMessageTimer = 1.1;
-      soccerBall = makeSoccerBall();
-      if (scores[scoringTeam] >= targetGoals) finishSoccerMatch(scoringTeam);
+      scoreSoccerGoal(defendingTeam);
       return;
     }
   }
@@ -2030,8 +2111,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const sphere = ctx.createRadialGradient(-ball.radius * .35, -ball.radius * .4, 1, 0, 0, ball.radius * 1.15);
     sphere.addColorStop(0, '#fff'); sphere.addColorStop(.72, '#f0f0ed'); sphere.addColorStop(1, '#a9aaab');
     ctx.fillStyle = sphere;
-    ctx.strokeStyle = '#252629'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, 0, ball.radius, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, ball.radius, 0, TAU); ctx.fill();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(0, 0, ball.radius - 1, 0, TAU); ctx.clip();
     const pentagon = (x, y, radius, phase = 0) => {
       ctx.beginPath();
       for (let point = 0; point < 5; point += 1) {
@@ -2040,14 +2122,25 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         const py = y + Math.sin(angle) * radius;
         if (!point) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       }
-      ctx.closePath(); ctx.fill();
+      ctx.closePath(); ctx.fill(); ctx.stroke();
     };
     ctx.fillStyle = '#202124';
-    pentagon(0, 0, ball.radius * .29, .08);
+    ctx.strokeStyle = '#08090b';
+    ctx.lineWidth = Math.max(1, ball.radius * .035);
+    pentagon(0, 0, ball.radius * .245, .08);
     for (let panel = 0; panel < 5; panel += 1) {
       const angle = panel * TAU / 5 - Math.PI / 2;
-      pentagon(Math.cos(angle) * ball.radius * .67, Math.sin(angle) * ball.radius * .67, ball.radius * .17, angle);
+      pentagon(Math.cos(angle) * ball.radius * .57, Math.sin(angle) * ball.radius * .57, ball.radius * .145, angle);
     }
+    for (let panel = 0; panel < 6; panel += 1) {
+      const angle = panel * TAU / 6 + Math.PI / 6;
+      pentagon(Math.cos(angle) * ball.radius * .89, Math.sin(angle) * ball.radius * .89,
+        ball.radius * .092, angle + .12);
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#252629';
+    ctx.lineWidth = Math.max(1.5, ball.radius * .065);
+    ctx.beginPath(); ctx.arc(0, 0, ball.radius, 0, TAU); ctx.stroke();
     ctx.restore();
   }
 
@@ -2135,19 +2228,50 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       for (const defendingTeam of [0, 1]) {
         const goal = soccerGoal(defendingTeam);
         const palette = PALETTES[teamPaletteIndices[defendingTeam] ?? defendingTeam];
-        ctx.fillStyle = `${palette.base}20`;
-        ctx.fillRect(goal.left, goal.top, goal.right - goal.left, goal.bottom - goal.top);
-        ctx.strokeStyle = palette.light;
-        ctx.lineWidth = 4;
-        ctx.strokeRect(goal.left + 2, goal.top, goal.right - goal.left - 4, goal.bottom - goal.top);
+        const goalWidth = goal.right - goal.left;
+        const goalHeight = goal.bottom - goal.top;
+        const shading = ctx.createLinearGradient(defendingTeam === 0 ? goal.left : goal.right, 0,
+          defendingTeam === 0 ? goal.right : goal.left, 0);
+        shading.addColorStop(0, `${palette.dark}90`);
+        shading.addColorStop(.48, `${palette.base}42`);
+        shading.addColorStop(1, `${palette.light}20`);
+        ctx.fillStyle = shading;
+        ctx.fillRect(goal.left, goal.top, goalWidth, goalHeight);
+
+        // Recessed net panels, with a thicker, brightly lit goal mouth facing
+        // the field. The painted backstop sits just inside the arena border.
         ctx.strokeStyle = `${palette.light}88`;
-        ctx.lineWidth = 1;
-        for (let x = goal.left + 8; x < goal.right; x += 10) {
+        ctx.lineWidth = 1.25;
+        const netSpacing = Math.max(10, Math.min(16, maze.cell * .14));
+        for (let x = goal.left + netSpacing; x < goal.right - 2; x += netSpacing) {
           ctx.beginPath(); ctx.moveTo(x, goal.top + 2); ctx.lineTo(x, goal.bottom - 2); ctx.stroke();
         }
-        for (let y = goal.top + 8; y < goal.bottom; y += 10) {
+        for (let y = goal.top + netSpacing; y < goal.bottom - 2; y += netSpacing) {
           ctx.beginPath(); ctx.moveTo(goal.left + 2, y); ctx.lineTo(goal.right - 2, y); ctx.stroke();
         }
+        ctx.fillStyle = `${palette.dark}cc`;
+        const backstopX = defendingTeam === 0 ? goal.left + 3 : goal.right - 7;
+        ctx.fillRect(backstopX, goal.top + 2, 4, goalHeight - 4);
+
+        const mouthX = defendingTeam === 0 ? goal.right - 2 : goal.left + 2;
+        ctx.save();
+        ctx.shadowColor = palette.light;
+        ctx.shadowBlur = 11;
+        ctx.strokeStyle = palette.light;
+        ctx.lineWidth = Math.max(4, maze.cell * .055);
+        ctx.beginPath(); ctx.moveTo(mouthX, goal.top + 2); ctx.lineTo(mouthX, goal.bottom - 2); ctx.stroke();
+        ctx.shadowBlur = 0;
+        for (const y of [goal.top + 2, goal.bottom - 2]) {
+          ctx.fillStyle = '#f4f4f4';
+          ctx.beginPath(); ctx.arc(mouthX, y, Math.max(4, maze.cell * .065), 0, TAU); ctx.fill();
+          ctx.strokeStyle = palette.base;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.strokeStyle = `${palette.light}bb`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(goal.left + 2, goal.top + 2, goalWidth - 4, goalHeight - 4);
       }
       ctx.restore();
       return;
@@ -2209,7 +2333,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (survivalMode) saveSurvivalRecord();
   }
 
-  function beginRound() {
+  function beginRound({ countdown = 1.5, preserveCaptureMessage = false } = {}) {
     ensureMatchStats();
     teamAttackOrders.clear();
     tanks = createTanks(maze, playerCount, humanPlayerCount, humanColorIndices,
@@ -2222,13 +2346,15 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     bullets = [];
     particles = [];
     explosions = [];
-    roundCountdown = 1.5;
+    roundCountdown = countdown;
     intermissionTimer = 0;
     intermissionWinner = null;
     mapChangedInIntermission = false;
     survivalWaveCleared = false;
     eliminationMessage = '';
     eliminationMessageTimer = 0;
+    if (soccerMode) soccerBall = makeSoccerBall();
+    if (!preserveCaptureMessage) captureMessageTimer = 0;
     setRoundMessage('', 'tanks-round-message');
     overlay.classList.add('is-hidden');
     lastFrame = 0;
@@ -3035,6 +3161,33 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       goal = brain.targetPoint || goal;
       waypoint = routeWaypoint(tank.x, tank.y, goal.x, goal.y);
     }
+    const outOfAmmo = tank.ammo <= 0 || tank.reloadTimer > 0;
+    if (outOfAmmo && !brain.wasReloading && target && brain.targetKind === 'enemy') {
+      let awayX = tank.x - target.x;
+      let awayY = tank.y - target.y;
+      let distance = Math.hypot(awayX, awayY);
+      if (distance < .001) {
+        const fallbackAngle = tank.angle + Math.PI + randomBetween(-.5, .5);
+        awayX = Math.cos(fallbackAngle);
+        awayY = Math.sin(fallbackAngle);
+        distance = 1;
+      }
+      const retreatDistance = maze.cell * .82;
+      brain.reloadRetreatPoint = {
+        x: Math.max(maze.left + maze.cell * .5, Math.min(maze.left + maze.width - maze.cell * .5,
+          tank.x + awayX / distance * retreatDistance)),
+        y: Math.max(maze.top + maze.cell * .5, Math.min(maze.top + maze.height - maze.cell * .5,
+          tank.y + awayY / distance * retreatDistance))
+      };
+    } else if (!outOfAmmo) {
+      brain.reloadRetreatPoint = null;
+    }
+    brain.wasReloading = outOfAmmo;
+    const reloadRetreating = Boolean(outOfAmmo && brain.reloadRetreatPoint);
+    if (reloadRetreating) {
+      goal = brain.reloadRetreatPoint;
+      waypoint = routeWaypoint(tank.x, tank.y, goal.x, goal.y);
+    }
     const dodging = Boolean(brain.dodgePoint && brain.dodgeUntil > simTime);
     if (dodging) waypoint = brain.dodgePoint;
     const targetDistance = target ? Math.hypot(target.x - tank.x, target.y - tank.y) : Infinity;
@@ -3057,7 +3210,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       brain.sprayIndex = 0;
       brain.sprayCooldownUntil = simTime + randomBetween(5.5, 9);
     }
-    if (target && hasSight && !dodging && brain.targetKind === 'enemy') {
+    if (target && hasSight && !dodging && !reloadRetreating && brain.targetKind === 'enemy') {
       const aim = Math.atan2(target.y - tank.y, target.x - tank.x);
       waypoint = brain.attackStyle === 'orbit' && targetDistance < maze.cell * .95
         ? { x: tank.x + Math.cos(aim + brain.orbitSign * Math.PI / 2) * maze.cell * .72,
@@ -3102,7 +3255,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const error = Math.atan2(Math.sin(desiredAngle - tank.angle), Math.cos(desiredAngle - tank.angle));
     const turnLeft = error < -.12;
     const turnRight = error > .12;
-    const backingAway = Boolean(reverseFiring || (!dodging && brain.targetKind === 'enemy' && target && hasSight
+    const backingAway = Boolean((reloadRetreating && target && hasSight) || reverseFiring || (!dodging && brain.targetKind === 'enemy' && target && hasSight
       && brain.attackStyle !== 'orbit' && targetDistance < maze.cell * 1.18));
     const driveForward = dodging
       ? moveDistance > tank.radius * .7 && Math.abs(error) < 1.25
@@ -3273,15 +3426,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         : null;
       if (ballTime !== null && (!wall || ballTime < wall.time - 1e-7)
         && (!target || ballTime < target.time - 1e-7)) {
-        soccerBall.x = bullet.x + dx * ballTime;
-        soccerBall.y = bullet.y + dy * ballTime;
-        const impact = Math.min(40, Math.hypot(bullet.vx, bullet.vy) * .07);
+        const impact = Math.max(20, Math.min(48, Math.hypot(bullet.vx, bullet.vy) * .17));
         const bulletAngle = Math.atan2(bullet.vy, bullet.vx);
         soccerBall.vx = Math.max(-360, Math.min(360, soccerBall.vx + Math.cos(bulletAngle) * impact));
         soccerBall.vy = Math.max(-360, Math.min(360, soccerBall.vy + Math.sin(bulletAngle) * impact));
+        limitSoccerBallSpeed(soccerBall);
         soccerBall.lastToucher = bullet.owner;
-        bullet.x = soccerBall.x - Math.cos(bulletAngle) * (soccerBall.radius + 1);
-        bullet.y = soccerBall.y - Math.sin(bulletAngle) * (soccerBall.radius + 1);
         bullet.dead = true;
         return null;
       }
@@ -3640,6 +3790,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function onVisibilityChange() { if (document.hidden) pauseGame(); else resumeGame(); }
 
   resultButton.addEventListener('click', restartMatch);
+  resultMenuButton.addEventListener('click', () => gameOptions.onMenu?.());
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);

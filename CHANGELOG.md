@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.3
+
+- Rebuilt Soccer as an open pitch with a complete perimeter and team spawns in their two corner areas.
+- Swept player pushes against walls, stopped bullet hits from teleporting the ball, and detect goals along fast ball movement.
+- Added a classic soccer ball panel pattern, improved recessed color-coded goals with a slightly larger scoring area, and color-named goal announcements.
+- After a goal, players and the ball reset to their spawns and center, then play resumes after a quick 3-2-1 kickoff countdown.
+- Bots briefly retreat from their current opponent while reloading across all modes.
+- Match result screens now let you return to mode selection or play another match in every mode.
+- Expanded regression coverage for open Soccer pitches and side-based corner spawns.
+
 ## 2.0.2
 
 - Fixed rare disconnected tiles in larger objective mazes by opening the mirrored center seams.

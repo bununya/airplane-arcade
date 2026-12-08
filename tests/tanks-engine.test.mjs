@@ -28,6 +28,17 @@ test('all map sizes and match-scale layouts generate connected, symmetric mazes'
       for (const mode of ['battle', 'objective', 'soccer']) {
         const maze = engine.createMaze(sizeName, seed++, players, mode === 'objective', mode === 'soccer');
         assertMazeStructure(maze);
+        if (mode === 'soccer') {
+          for (let row = 0; row < maze.rows; row += 1) {
+            for (let col = 0; col < maze.cols; col += 1) {
+              const cell = maze.grid[row][col];
+              assert.equal(cell.top, row === 0);
+              assert.equal(cell.right, col === maze.cols - 1);
+              assert.equal(cell.bottom, row === maze.rows - 1);
+              assert.equal(cell.left, col === 0);
+            }
+          }
+        }
         const start = { col: 0, row: 0 };
         const field = engine.getMazeRouteField(maze, start);
         assert.ok([...field.distances].every((distance) => distance >= 0), `${sizeName}/${players}/${mode} disconnected`);
@@ -72,6 +83,8 @@ test('soccer and corner-team spawns stay within the maze and form full teams', (
     assert.equal(soccer.length, teamSize * 2);
     assert.deepEqual(new Set(soccer.map((spawn) => spawn.teamIndex)), new Set([0, 1]));
     assert.ok(soccer.every((spawn) => spawn.col >= 0 && spawn.col < maze.cols && spawn.row >= 0 && spawn.row < maze.rows));
+    assert.ok(soccer.filter((spawn) => spawn.teamIndex === 0).every((spawn) => spawn.col < maze.cols / 2));
+    assert.ok(soccer.filter((spawn) => spawn.teamIndex === 1).every((spawn) => spawn.col >= maze.cols / 2));
   }
   const teams = engine.chooseGroupedTeamSpawnCells(maze, 4, 3);
   assert.equal(teams.length, 12);
