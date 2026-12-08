@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.8
+
+- Reworked the soccer ball into a rolling honeycomb of projected hexagonal panels.
+- Soccer match results now name the winning team by its selected color.
+- Shooting the soccer ball gives it a stronger impulse, and goalkeepers make occasional short advances when the ball is in the far half.
+- Bots occasionally line up a single ricochet shot at a target behind a wall.
+- A shot can never eliminate its original shooter, even after a ricochet or shield deflection.
+- Power-up spawn timing gets 0.5% faster per player or bot in the match.
+
 ## 2.0.7
 
 - Pausing now opens a clear Continue or Back to Modes menu.

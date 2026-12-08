@@ -42,6 +42,10 @@ function soccerBotRole(botSlot, teamSize) {
   return 'goalkeeper';
 }
 
+function powerupSpawnRate(playerCount, objectiveMode = false) {
+  return (objectiveMode ? .75 : 1) * (1 + Math.max(0, Number(playerCount) || 0) * .005);
+}
+
 function advanceSoccerSpin(ball, dt) {
   const speed = Math.hypot(ball.vx, ball.vy);
   if (speed < 5 || dt <= 0) return;
@@ -512,6 +516,12 @@ function createBotBrain() {
     planMode: null,
     planUntil: 0,
     safeSpot: null,
+    bankShotAngle: null,
+    bankShotTarget: null,
+    bankShotUntil: 0,
+    bankShotCooldownUntil: 0,
+    keeperAdvanceActiveUntil: 0,
+    keeperAdvanceNextAt: 0,
     targetPowerup: null,
     riskMap: null,
     riskMapExpires: 0,
@@ -1259,6 +1269,78 @@ function findWallHit(bullet, dx, dy, maze) {
   return best;
 }
 
+function findBankShotAngle(shooter, target, maze) {
+  const bulletRadius = BULLET_RADIUS;
+  const maxRange = maze.cell * 10;
+  let best = null;
+  for (const wall of maze.walls) {
+    const horizontal = wall.right - wall.left >= wall.bottom - wall.top;
+    const surfaces = horizontal
+      ? [
+        { axis: 'y', value: wall.top - bulletRadius, normalX: 0, normalY: -1 },
+        { axis: 'y', value: wall.bottom + bulletRadius, normalX: 0, normalY: 1 }
+      ]
+      : [
+        { axis: 'x', value: wall.left - bulletRadius, normalX: -1, normalY: 0 },
+        { axis: 'x', value: wall.right + bulletRadius, normalX: 1, normalY: 0 }
+      ];
+    for (const surface of surfaces) {
+      const mirrorX = surface.axis === 'x' ? surface.value * 2 - target.x : target.x;
+      const mirrorY = surface.axis === 'y' ? surface.value * 2 - target.y : target.y;
+      const angle = Math.atan2(mirrorY - shooter.y, mirrorX - shooter.x);
+      const directionX = Math.cos(angle);
+      const directionY = Math.sin(angle);
+      const muzzleDistance = (shooter.radius || TANK_RADIUS) + bulletRadius + 1;
+      const startX = shooter.x + directionX * muzzleDistance;
+      const startY = shooter.y + directionY * muzzleDistance;
+      const rayX = mirrorX - startX;
+      const rayY = mirrorY - startY;
+      const firstLeg = Math.hypot(rayX, rayY);
+      if (firstLeg <= 1 || firstLeg > maxRange) continue;
+      const surfaceVelocity = surface.axis === 'x' ? directionX : directionY;
+      if (Math.abs(surfaceVelocity) < .001) continue;
+      const surfaceDistance = (surface.value - (surface.axis === 'x' ? startX : startY)) / surfaceVelocity;
+      if (surfaceDistance <= 1 || surfaceDistance >= firstLeg) continue;
+      const surfaceX = startX + directionX * surfaceDistance;
+      const surfaceY = startY + directionY * surfaceDistance;
+      const onWallSegment = surface.axis === 'x'
+        ? surfaceY >= wall.top - bulletRadius - 2 && surfaceY <= wall.bottom + bulletRadius + 2
+        : surfaceX >= wall.left - bulletRadius - 2 && surfaceX <= wall.right + bulletRadius + 2;
+      if (!onWallSegment) continue;
+      const hit = findWallHit({ x: startX, y: startY, radius: bulletRadius }, rayX, rayY, maze);
+      if (!hit) continue;
+      const bounceX = startX + rayX * hit.time;
+      const bounceY = startY + rayY * hit.time;
+      const horizontalHit = surface.axis === 'y'
+        && Math.abs(hit.ny) > .9
+        && Math.abs(bounceY - surface.value) < 2.5
+        && bounceX >= wall.left - bulletRadius - 2 && bounceX <= wall.right + bulletRadius + 2;
+      const verticalHit = surface.axis === 'x'
+        && Math.abs(hit.nx) > .9
+        && Math.abs(bounceX - surface.value) < 2.5
+        && bounceY >= wall.top - bulletRadius - 2 && bounceY <= wall.bottom + bulletRadius + 2;
+      if (!horizontalHit && !verticalHit) continue;
+      if (hit.nx * surface.normalX + hit.ny * surface.normalY < .9) continue;
+
+      const reflectedX = directionX - 2 * (directionX * hit.nx + directionY * hit.ny) * hit.nx;
+      const reflectedY = directionY - 2 * (directionX * hit.nx + directionY * hit.ny) * hit.ny;
+      const legStartX = bounceX + hit.nx * (bulletRadius + 1);
+      const legStartY = bounceY + hit.ny * (bulletRadius + 1);
+      const targetX = target.x - legStartX;
+      const targetY = target.y - legStartY;
+      const secondLeg = Math.hypot(targetX, targetY);
+      if (secondLeg <= 1 || firstLeg + secondLeg > maxRange) continue;
+      const alignment = (reflectedX * targetX + reflectedY * targetY) / secondLeg;
+      if (alignment < .992) continue;
+      const blocker = findWallHit({ x: legStartX, y: legStartY, radius: bulletRadius }, targetX, targetY, maze);
+      if (blocker && blocker.time < .985) continue;
+      const length = firstLeg + secondLeg;
+      if (!best || length < best.length) best = { angle, length };
+    }
+  }
+  return best?.angle ?? null;
+}
+
 function mazeCellAt(maze, x, y) {
   return {
     col: Math.max(0, Math.min(maze.cols - 1, Math.floor((x - maze.left) / maze.cell))),
@@ -1404,6 +1486,7 @@ function makeBullet(tank, player, angle, simTime, options = {}) {
     vx: dx * speed,
     vy: dy * speed,
     owner: player,
+    originalOwner: player,
     age: 0,
     firedAt: simTime,
     radius,
@@ -1916,7 +1999,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function nextPowerSpawnDelay() {
-    const rate = objectiveMode ? .75 : 1;
+    const rate = 1 / powerupSpawnRate(tanks.length, objectiveMode);
     return randomBetween(POWERUP_MIN_GAP * rate, POWERUP_MAX_GAP * rate);
   }
 
@@ -1986,7 +2069,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     bullets = [];
     keys.clear();
     mouseDown = false;
-    showResult(winner === 0 ? 'HOME WINS' : 'AWAY WINS', `HOME ${scores[0]} — ${scores[1]} AWAY`, { teamIndex: winner });
+    const winnerName = (PALETTES[teamPaletteIndices[winner] ?? winner]?.name || `TEAM ${winner + 1}`).toUpperCase();
+    const homeName = (PALETTES[teamPaletteIndices[0] ?? 0]?.name || 'RED').toUpperCase();
+    const awayName = (PALETTES[teamPaletteIndices[1] ?? 1]?.name || 'BLUE').toUpperCase();
+    showResult(`${winnerName} TEAM WINS`, `${homeName} ${scores[0]} — ${scores[1]} ${awayName}`, { teamIndex: winner });
   }
 
   function teamHome(tank) {
@@ -2083,7 +2169,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   function limitSoccerBallSpeed(ball) {
     const speed = Math.hypot(ball.vx, ball.vy);
-    const maxSpeed = 330;
+    const maxSpeed = 410;
     if (speed > maxSpeed) {
       ball.vx *= maxSpeed / speed;
       ball.vy *= maxSpeed / speed;
@@ -2251,41 +2337,28 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       ctx.restore();
     };
 
-    // Each panel is projected from a point on the sphere. The stored quaternion
-    // rolls the pattern around the ball's real travel axis instead of spinning
-    // a flat decal on the screen.
-    const hexRadius = ball.radius * .3;
-    const hexStepX = hexRadius * 1.72;
-    const hexStepY = Math.sqrt(3) * hexRadius * 1.66;
-    const hexFaces = [];
-    const hexStroke = Math.max(.8, ball.radius * .038);
+    // The honeycomb panels are projected onto the sphere and share its rolling
+    // quaternion, so they travel over the ball instead of turning as a flat decal.
+    const hexRadius = ball.radius * .27;
+    const hexStepX = hexRadius * 1.5;
+    const hexStepY = Math.sqrt(3) * hexRadius;
+    const hexStroke = Math.max(.8, ball.radius * .035);
     for (let column = -3; column <= 3; column += 1) {
       const offsetY = Math.abs(column % 2) * hexStepY * .5;
       for (let row = -3; row <= 3; row += 1) {
         const x = column * hexStepX;
         const y = row * hexStepY + offsetY;
-        if (Math.hypot(x, y) <= ball.radius * 1.04) hexFaces.push({ x, y });
+        if (Math.hypot(x, y) > ball.radius * .69) continue;
+        const dark = Math.abs(column * 7 + row * 3) % 4 === 0;
+        let fill = null;
+        if (dark) {
+          fill = ctx.createLinearGradient(x - hexRadius, y - hexRadius, x + hexRadius, y + hexRadius);
+          fill.addColorStop(0, '#414448');
+          fill.addColorStop(.5, '#1c1f22');
+          fill.addColorStop(1, '#08090a');
+        }
+        drawPanel(x, y, hexRadius * .96, 6, 0, fill, dark ? '#e5e6e4' : '#62676b', hexStroke);
       }
-    }
-    hexFaces.forEach(({ x, y }) => drawPanel(x, y, hexRadius, 6, 0, null, '#54595e', hexStroke));
-
-    const drawBlackPentagon = (x, y, size, phase) => {
-      const gradient = ctx.createLinearGradient(x - size * .8, y - size, x + size * .8, y + size);
-      gradient.addColorStop(0, '#414448');
-      gradient.addColorStop(.48, '#1a1c1f');
-      gradient.addColorStop(1, '#08090a');
-      drawPanel(x, y, size, 5, phase, gradient, '#f0f1ef', Math.max(.8, ball.radius * .035));
-    };
-    drawBlackPentagon(0, 0, ball.radius * .235, .08);
-    for (let panel = 0; panel < 5; panel += 1) {
-      const angle = panel * TAU / 5 - Math.PI / 2;
-      drawBlackPentagon(Math.cos(angle) * ball.radius * .62, Math.sin(angle) * ball.radius * .62,
-        ball.radius * .205, angle);
-    }
-    for (let panel = 0; panel < 6; panel += 1) {
-      const angle = panel * TAU / 6 + Math.PI / 6;
-      drawBlackPentagon(Math.cos(angle) * ball.radius * .89, Math.sin(angle) * ball.radius * .89,
-        ball.radius * .175, angle + .12);
     }
 
     const edgeShade = ctx.createRadialGradient(-ball.radius * .32, -ball.radius * .4,
@@ -3253,8 +3326,17 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       const ownGoal = soccerGoal(tank.teamIndex);
       const keeperTop = ownGoal.top + Math.min(tank.radius, maze.cell * .24);
       const keeperBottom = ownGoal.bottom - Math.min(tank.radius, maze.cell * .24);
+      const attackDirection = tank.teamIndex === 0 ? 1 : -1;
+      const ballOnFarHalf = (soccerBall.x - (maze.left + maze.width / 2)) * attackDirection > maze.cell * .35;
+      if (!brain.keeperAdvanceNextAt) brain.keeperAdvanceNextAt = simTime + randomBetween(3, 6);
+      if (ballOnFarHalf && simTime >= brain.keeperAdvanceNextAt) {
+        brain.keeperAdvanceActiveUntil = simTime + randomBetween(1.5, 2.6);
+        brain.keeperAdvanceNextAt = brain.keeperAdvanceActiveUntil + randomBetween(5, 9);
+      }
+      const keeperAdvance = ballOnFarHalf && simTime < brain.keeperAdvanceActiveUntil
+        ? attackDirection * maze.cell * 1.55 : 0;
       const guardPoint = {
-        x: tank.teamIndex === 0 ? ownGoal.right + tank.radius * .58 : ownGoal.left - tank.radius * .58,
+        x: (tank.teamIndex === 0 ? ownGoal.right + tank.radius * .58 : ownGoal.left - tank.radius * .58) + keeperAdvance,
         y: Math.max(keeperTop, Math.min(keeperBottom, soccerBall.y + laneOffset))
       };
       const opponentNearBall = enemies
@@ -3384,6 +3466,21 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (dodging) waypoint = brain.dodgePoint;
     const targetDistance = target ? Math.hypot(target.x - tank.x, target.y - tank.y) : Infinity;
     const hasSight = Boolean(target && botLineOfSight(tank, target));
+    if (decisionDue && target && brain.targetKind === 'enemy' && !hasSight && !dodging
+      && !tank.power && brain.sprayShotsLeft <= 0 && simTime >= brain.bankShotCooldownUntil) {
+      brain.bankShotCooldownUntil = simTime + randomBetween(1.8, 2.8);
+      if (Math.random() < .3) {
+        const bankAngle = findBankShotAngle(tank, target, maze);
+        if (bankAngle !== null) {
+          brain.bankShotAngle = bankAngle;
+          brain.bankShotTarget = brain.targetPlayer;
+          brain.bankShotUntil = simTime + randomBetween(.55, .85);
+          brain.bankShotCooldownUntil = simTime + randomBetween(5, 8);
+        }
+      }
+    }
+    const bankShotActive = Boolean(target && !hasSight && brain.bankShotTarget === brain.targetPlayer
+      && brain.bankShotUntil > simTime);
     const soccerTargetGoal = soccerMode && soccerBall ? soccerGoal(1 - tank.teamIndex) : null;
     const soccerGoalDX = soccerTargetGoal
       ? (soccerTargetGoal.left + soccerTargetGoal.right) / 2 - soccerBall.x : 0;
@@ -3437,7 +3534,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     }
     const reverseFiring = Boolean(brain.reverseFireUntil > simTime && retreatingFromVisibleEnemy);
     let desiredAngle = Math.atan2(moveY, moveX);
-    if (target && hasSight && !dodging && (brain.targetKind === 'enemy' || atSafeSpot || aimingAtSoccerThreat)) {
+    if (bankShotActive && !dodging) {
+      desiredAngle = brain.bankShotAngle;
+    } else if (target && hasSight && !dodging && (brain.targetKind === 'enemy' || atSafeSpot || aimingAtSoccerThreat)) {
       const aim = Math.atan2(target.y - tank.y, target.x - tank.x);
       const orbitOffset = brain.attackStyle === 'orbit'
         && brain.targetKind === 'enemy'
@@ -3447,7 +3546,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     } else {
       desiredAngle += brain.angleBias;
     }
-    if (brain.sprayShotsLeft > 0 && !tank.power && target && hasSight && !dodging) {
+    if (brain.sprayShotsLeft > 0 && !tank.power && target && hasSight && !dodging && !bankShotActive) {
       const offsets = [-.2, 0, .2];
       desiredAngle = brain.sprayCenterAngle + offsets[Math.min(2, brain.sprayIndex)];
     } else if (target && hasSight && !dodging && brain.fireCheckIn < .17
@@ -3469,24 +3568,28 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (brain.fireCheckIn <= 0) {
       brain.fireCheckIn = tank.power === 'rapid' ? randomBetween(.06, .11)
         : randomBetween(botTuning.fireMin, botTuning.fireMax);
-      if (!dodging && target && hasSight && (brain.targetKind === 'enemy' || atSafeSpot || reverseFiring || aimingAtSoccerThreat)) {
-        const mapScale = maze.movementScale || 1;
-        const baseProjectileSpeed = tank.power === 'spread' ? 218 * mapScale
-          : tank.power === 'railgun' ? 245 * mapScale
-            : BULLET_SPEED * mapScale;
-        const projectileSpeed = tank.power === 'rocket' ? tankMaxSpeed(tank, maze)
-          : tank.power === 'laser' ? LASER_SPEED
-            : bulletSpeedFor(tank, baseProjectileSpeed);
-        const leadTime = tank.power === 'rocket' ? .04 : projectileInterceptTime(tank, target, projectileSpeed);
-        let aimX = target.x + target.vx * leadTime;
-        let aimY = target.y + target.vy * leadTime;
-        if (!botLineOfSight(tank, { x: aimX, y: aimY })) {
-          aimX = target.x;
-          aimY = target.y;
+      if (!dodging && target && (hasSight || bankShotActive)
+        && (brain.targetKind === 'enemy' || atSafeSpot || reverseFiring || aimingAtSoccerThreat || bankShotActive)) {
+        let firingAngle = brain.bankShotAngle;
+        if (!bankShotActive) {
+          const mapScale = maze.movementScale || 1;
+          const baseProjectileSpeed = tank.power === 'spread' ? 218 * mapScale
+            : tank.power === 'railgun' ? 245 * mapScale
+              : BULLET_SPEED * mapScale;
+          const projectileSpeed = tank.power === 'rocket' ? tankMaxSpeed(tank, maze)
+            : tank.power === 'laser' ? LASER_SPEED
+              : bulletSpeedFor(tank, baseProjectileSpeed);
+          const leadTime = tank.power === 'rocket' ? .04 : projectileInterceptTime(tank, target, projectileSpeed);
+          let aimX = target.x + target.vx * leadTime;
+          let aimY = target.y + target.vy * leadTime;
+          if (!botLineOfSight(tank, { x: aimX, y: aimY })) {
+            aimX = target.x;
+            aimY = target.y;
+          }
+          const aimAngle = Math.atan2(aimY - tank.y, aimX - tank.x);
+          const sprayAimAngle = brain.sprayCenterAngle + [-.2, 0, .2][Math.min(2, brain.sprayIndex)];
+          firingAngle = brain.sprayShotsLeft > 0 && !tank.power ? sprayAimAngle : aimAngle;
         }
-        const aimAngle = Math.atan2(aimY - tank.y, aimX - tank.x);
-        const sprayAimAngle = brain.sprayCenterAngle + [-.2, 0, .2][Math.min(2, brain.sprayIndex)];
-        const firingAngle = brain.sprayShotsLeft > 0 && !tank.power ? sprayAimAngle : aimAngle;
         const aimError = Math.atan2(Math.sin(firingAngle - tank.angle), Math.cos(firingAngle - tank.angle));
         const tolerance = brain.sprayShotsLeft > 0 && !tank.power ? randomBetween(botTuning.aimMin * .75, botTuning.aimMax * .75)
           : randomBetween(botTuning.aimMin, botTuning.aimMax);
@@ -3504,7 +3607,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     addExplosion(bullet.x, bullet.y);
     const victim = tanks
       .map((tank, index) => ({ tank, index, distance: Math.hypot(tank.x - bullet.x, tank.y - bullet.y) }))
-      .filter(({ tank, index, distance }) => index !== bullet.owner && !tank.exploding
+      .filter(({ tank, index, distance }) => index !== bullet.owner && index !== bullet.originalOwner && !tank.exploding
         && !(tanks[bullet.owner]?.teamId && tank.teamId === tanks[bullet.owner].teamId) && distance < 58)
       .sort((a, b) => a.distance - b.distance)[0];
     if ((victim?.tank.shieldCharges || 0) > 0) {
@@ -3519,9 +3622,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     let best = null;
     for (let index = 0; index < tanks.length; index += 1) {
       const tank = tanks[index];
-      // Ricochets can return long after launch; don't let bot-owned shots
-      // eliminate their own bot, even when a prediction misses a bounce.
-      if (index === bullet.owner && (bullet.age < .2 || tank.isBot)) continue;
+      // Keep both the current deflector and original shooter immune for the
+      // entire projectile lifetime, including ricochets and bounced powerups.
+      if (index === bullet.owner || index === bullet.originalOwner) continue;
       if (tanks[bullet.owner]?.teamId && tank.teamId === tanks[bullet.owner].teamId) continue;
       if (tank.exploding) continue;
       if (tank.spawnProtection > 0) continue;
@@ -3631,7 +3734,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         : null;
       if (ballTime !== null && (!wall || ballTime < wall.time - 1e-7)
         && (!target || ballTime < target.time - 1e-7)) {
-        const impact = Math.max(20, Math.min(48, Math.hypot(bullet.vx, bullet.vy) * .17));
+        const impact = Math.max(38, Math.min(88, Math.hypot(bullet.vx, bullet.vy) * .31));
         const bulletAngle = Math.atan2(bullet.vy, bullet.vx);
         const impactX = Math.max(-360, Math.min(360, soccerBall.vx + Math.cos(bulletAngle) * impact));
         const owner = tanks[bullet.owner];
