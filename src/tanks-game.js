@@ -91,6 +91,23 @@ function randomBetween(min, max) {
   return min + Math.random() * (max - min);
 }
 
+function protectSoccerBotKickX(teamIndex, velocityX) {
+  const attackingDirection = teamIndex === 0 ? 1 : -1;
+  return velocityX * attackingDirection < 0 ? 0 : velocityX;
+}
+
+function soccerApproachPoint(ballX, ballY, goalX, goalY, distance, laneOffset = 0) {
+  let directionX = goalX - ballX;
+  let directionY = goalY - ballY;
+  const length = Math.hypot(directionX, directionY) || 1;
+  directionX /= length;
+  directionY /= length;
+  return {
+    x: ballX - directionX * distance - directionY * laneOffset,
+    y: ballY - directionY * distance + directionX * laneOffset
+  };
+}
+
 function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, playerCount = 2, objectiveMode = false, soccerMode = false) {
   const openObjectiveMap = objectiveMode || soccerMode;
   const { cols, rows } = getMapDimensions(sizeName, playerCount);
@@ -1959,8 +1976,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const nx = dx / distance;
     const ny = dy / distance;
     const correction = contact + .45 - distance;
-    const pushX = nx * correction;
+    let pushX = nx * correction;
     const pushY = ny * correction;
+    if (tank.isBot && pushX * (tank.teamIndex === 0 ? 1 : -1) < 0) pushX = 0;
     const wall = findWallHit(soccerBall, pushX, pushY, maze);
     if (wall) {
       const travel = Math.max(0, wall.time - .002);
@@ -1978,7 +1996,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const closingSpeed = tank.vx * nx + tank.vy * ny - soccerBall.vx * nx - soccerBall.vy * ny;
     const impulse = Math.max(52, Math.min(205, 52 + Math.max(0, closingSpeed) * .72));
     const tangentSpeed = (tank.vx * -ny + tank.vy * nx) * .06;
-    soccerBall.vx += nx * impulse - ny * tangentSpeed;
+    const nextVelocityX = soccerBall.vx + nx * impulse - ny * tangentSpeed;
+    soccerBall.vx = tank.isBot ? protectSoccerBotKickX(tank.teamIndex, nextVelocityX) : nextVelocityX;
     soccerBall.vy += ny * impulse + nx * tangentSpeed;
     limitSoccerBallSpeed(soccerBall);
     soccerBall.lastToucher = tank.player;
@@ -2108,12 +2127,40 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     ctx.beginPath(); ctx.ellipse(ball.x + 3, ball.y + ball.radius * .68, ball.radius * .9, ball.radius * .34, 0, 0, TAU); ctx.fill();
     ctx.translate(ball.x, ball.y);
     ctx.rotate(ball.rotation);
-    const sphere = ctx.createRadialGradient(-ball.radius * .35, -ball.radius * .4, 1, 0, 0, ball.radius * 1.15);
-    sphere.addColorStop(0, '#fff'); sphere.addColorStop(.72, '#f0f0ed'); sphere.addColorStop(1, '#a9aaab');
+    const sphere = ctx.createRadialGradient(-ball.radius * .35, -ball.radius * .4, 1, 0, 0, ball.radius * 1.12);
+    sphere.addColorStop(0, '#fff'); sphere.addColorStop(.78, '#f4f4f1'); sphere.addColorStop(1, '#c7c9ca');
     ctx.fillStyle = sphere;
     ctx.beginPath(); ctx.arc(0, 0, ball.radius, 0, TAU); ctx.fill();
     ctx.save();
     ctx.beginPath(); ctx.arc(0, 0, ball.radius - 1, 0, TAU); ctx.clip();
+
+    // Build the white stitched hexagons and then place the black pentagons
+    // in a classic soccer-ball layout, matching the provided reference.
+    const hexRadius = ball.radius * .34;
+    const hexStepX = hexRadius * 1.5;
+    const hexStepY = Math.sqrt(3) * hexRadius;
+    ctx.lineWidth = Math.max(.7, ball.radius * .035);
+    ctx.strokeStyle = '#53565a';
+    for (let column = -3; column <= 3; column += 1) {
+      const offsetY = Math.abs(column % 2) * hexStepY * .5;
+      for (let row = -3; row <= 3; row += 1) {
+        const x = column * hexStepX;
+        const y = row * hexStepY + offsetY;
+        if (Math.hypot(x, y) > ball.radius * 1.08) continue;
+        ctx.beginPath();
+        for (let point = 0; point < 6; point += 1) {
+          const angle = point * Math.PI / 3;
+          const px = x + Math.cos(angle) * hexRadius;
+          const py = y + Math.sin(angle) * hexRadius;
+          if (!point) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#f7f7f4';
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
     const pentagon = (x, y, radius, phase = 0) => {
       ctx.beginPath();
       for (let point = 0; point < 5; point += 1) {
@@ -2124,19 +2171,37 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       }
       ctx.closePath(); ctx.fill(); ctx.stroke();
     };
-    ctx.fillStyle = '#202124';
-    ctx.strokeStyle = '#08090b';
-    ctx.lineWidth = Math.max(1, ball.radius * .035);
-    pentagon(0, 0, ball.radius * .245, .08);
+
+    const blackPanel = ctx.createLinearGradient(-ball.radius * .55, -ball.radius * .65,
+      ball.radius * .55, ball.radius * .62);
+    blackPanel.addColorStop(0, '#3b3d3f');
+    blackPanel.addColorStop(.46, '#17191b');
+    blackPanel.addColorStop(1, '#050607');
+    ctx.fillStyle = blackPanel;
+    ctx.strokeStyle = '#e3e4e2';
+    ctx.lineWidth = Math.max(.9, ball.radius * .045);
+    pentagon(0, 0, ball.radius * .235, .08);
     for (let panel = 0; panel < 5; panel += 1) {
       const angle = panel * TAU / 5 - Math.PI / 2;
-      pentagon(Math.cos(angle) * ball.radius * .57, Math.sin(angle) * ball.radius * .57, ball.radius * .145, angle);
+      pentagon(Math.cos(angle) * ball.radius * .62, Math.sin(angle) * ball.radius * .62,
+        ball.radius * .205, angle);
     }
     for (let panel = 0; panel < 6; panel += 1) {
       const angle = panel * TAU / 6 + Math.PI / 6;
       pentagon(Math.cos(angle) * ball.radius * .89, Math.sin(angle) * ball.radius * .89,
-        ball.radius * .092, angle + .12);
+        ball.radius * .175, angle + .12);
     }
+
+    const edgeShade = ctx.createRadialGradient(-ball.radius * .32, -ball.radius * .4,
+      ball.radius * .2, 0, 0, ball.radius * 1.08);
+    edgeShade.addColorStop(0, 'rgba(255,255,255,0)');
+    edgeShade.addColorStop(.7, 'rgba(35,39,43,.02)');
+    edgeShade.addColorStop(1, 'rgba(16,19,22,.38)');
+    ctx.fillStyle = edgeShade;
+    ctx.beginPath(); ctx.arc(0, 0, ball.radius, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.38)';
+    ctx.beginPath(); ctx.ellipse(-ball.radius * .33, -ball.radius * .43,
+      ball.radius * .22, ball.radius * .1, -.55, 0, TAU); ctx.fill();
     ctx.restore();
     ctx.strokeStyle = '#252629';
     ctx.lineWidth = Math.max(1.5, ball.radius * .065);
@@ -3067,19 +3132,24 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       }
     }
     if (soccerMode && soccerBall) {
-      const attackingDirection = tank.teamIndex === 0 ? 1 : -1;
       const teammates = tanks.filter((member) => member.teamIndex === tank.teamIndex);
       const slot = Math.max(0, teammates.indexOf(tank));
       const laneOffset = (slot - (teammates.length - 1) / 2) * maze.cell * .1;
-      const behindBallX = soccerBall.x - attackingDirection * Math.max(0, soccerBall.radius + tank.radius - 7);
+      const targetGoal = soccerGoal(1 - tank.teamIndex);
+      const targetGoalX = (targetGoal.left + targetGoal.right) / 2;
+      const targetGoalY = (targetGoal.top + targetGoal.bottom) / 2;
+      const kickPoint = soccerApproachPoint(soccerBall.x, soccerBall.y,
+        targetGoalX, targetGoalY, Math.max(0, soccerBall.radius + tank.radius - 7), laneOffset);
       const approachPoint = {
-        x: Math.max(maze.left + maze.cell * .7, Math.min(maze.left + maze.width - maze.cell * .7, behindBallX)),
-        y: Math.max(maze.top + maze.cell * .65, Math.min(maze.top + maze.height - maze.cell * .65, soccerBall.y + laneOffset))
+        x: Math.max(maze.left + maze.cell * .7, Math.min(maze.left + maze.width - maze.cell * .7, kickPoint.x)),
+        y: Math.max(maze.top + maze.cell * .65, Math.min(maze.top + maze.height - maze.cell * .65, kickPoint.y))
       };
       const opponentNearBall = enemies
-        .filter(({ tank: enemy }) => Math.hypot(enemy.x - soccerBall.x, enemy.y - soccerBall.y) < maze.cell * 1.55)
+        .filter(({ tank: enemy, distance }) => distance < maze.cell * 1.05
+          && Math.hypot(enemy.x - soccerBall.x, enemy.y - soccerBall.y) < maze.cell * 1.55)
         .sort((a, b) => a.distance - b.distance)[0];
-      const immediateOpponent = opponentNearBall || (nearestEnemy && nearestEnemy.distance < maze.cell * 1.25 ? nearestEnemy : null);
+      const immediateOpponent = opponentNearBall
+        || (nearestEnemy && nearestEnemy.distance < maze.cell * .9 ? nearestEnemy : null);
       if (immediateOpponent) {
         brain.targetKind = 'enemy';
         brain.targetPlayer = immediateOpponent.index;
@@ -3192,9 +3262,20 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (dodging) waypoint = brain.dodgePoint;
     const targetDistance = target ? Math.hypot(target.x - tank.x, target.y - tank.y) : Infinity;
     const hasSight = Boolean(target && botLineOfSight(tank, target));
-    const soccerAttackDirection = tank.teamIndex === 0 ? 1 : -1;
+    const soccerTargetGoal = soccerMode && soccerBall ? soccerGoal(1 - tank.teamIndex) : null;
+    const soccerGoalDX = soccerTargetGoal
+      ? (soccerTargetGoal.left + soccerTargetGoal.right) / 2 - soccerBall.x : 0;
+    const soccerGoalDY = soccerTargetGoal
+      ? (soccerTargetGoal.top + soccerTargetGoal.bottom) / 2 - soccerBall.y : 0;
+    const soccerGoalDistance = Math.hypot(soccerGoalDX, soccerGoalDY) || 1;
+    const soccerGoalDirX = soccerGoalDX / soccerGoalDistance;
+    const soccerGoalDirY = soccerGoalDY / soccerGoalDistance;
+    const soccerBallDX = soccerBall ? soccerBall.x - tank.x : 0;
+    const soccerBallDY = soccerBall ? soccerBall.y - tank.y : 0;
+    const soccerBallForward = soccerBallDX * soccerGoalDirX + soccerBallDY * soccerGoalDirY;
+    const soccerBallSide = Math.abs(soccerBallDX * soccerGoalDirY - soccerBallDY * soccerGoalDirX);
     const soccerBallAhead = Boolean(soccerMode && soccerBall
-      && (soccerBall.x - tank.x) * soccerAttackDirection > tank.radius * .5
+      && soccerBallForward > tank.radius * .5 && soccerBallSide < maze.cell * .62
       && Math.hypot(soccerBall.x - tank.x, soccerBall.y - tank.y) < maze.cell * 4
       && botLineOfSight(tank, soccerBall));
     const atSafeSpot = Boolean(brain.targetKind === 'safe' && brain.targetPoint
@@ -3428,7 +3509,11 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         && (!target || ballTime < target.time - 1e-7)) {
         const impact = Math.max(20, Math.min(48, Math.hypot(bullet.vx, bullet.vy) * .17));
         const bulletAngle = Math.atan2(bullet.vy, bullet.vx);
-        soccerBall.vx = Math.max(-360, Math.min(360, soccerBall.vx + Math.cos(bulletAngle) * impact));
+        const impactX = Math.max(-360, Math.min(360, soccerBall.vx + Math.cos(bulletAngle) * impact));
+        const owner = tanks[bullet.owner];
+        soccerBall.vx = owner?.isBot
+          ? protectSoccerBotKickX(owner.teamIndex, impactX)
+          : impactX;
         soccerBall.vy = Math.max(-360, Math.min(360, soccerBall.vy + Math.sin(bulletAngle) * impact));
         limitSoccerBallSpeed(soccerBall);
         soccerBall.lastToucher = bullet.owner;

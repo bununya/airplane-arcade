@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.4
+
+- Soccer bots line up behind the ball toward the opposing goal and focus on scoring when defenders are not close.
+- Bot body pushes and bot bullets cannot send the ball toward their own goal.
+- Reworked the soccer ball with stitched hexagon and pentagon panels, shading, and rolling rotation.
+- Added regression checks for bot kicks and their scoring approach points.
+
 ## 2.0.3
 
 - Rebuilt Soccer as an open pitch with a complete perimeter and team spawns in their two corner areas.

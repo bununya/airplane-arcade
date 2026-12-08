@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{ startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, CONTROL_PROFILES \};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseSoccerSpawnCells, survivalBotsForWave };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseSoccerSpawnCells, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -90,6 +90,20 @@ test('soccer and corner-team spawns stay within the maze and form full teams', (
   assert.equal(teams.length, 12);
   assert.deepEqual([...new Set(teams.map((spawn) => spawn.teamIndex))].sort(), [0, 1, 2, 3]);
   assert.ok(teams.every((spawn) => spawn.col >= 0 && spawn.col < maze.cols && spawn.row >= 0 && spawn.row < maze.rows));
+});
+
+test('Soccer bots cannot kick the ball toward their own goal', () => {
+  assert.equal(engine.protectSoccerBotKickX(0, -72), 0);
+  assert.equal(engine.protectSoccerBotKickX(1, 72), 0);
+  assert.equal(engine.protectSoccerBotKickX(0, 72), 72);
+  assert.equal(engine.protectSoccerBotKickX(1, -72), -72);
+});
+
+test('Soccer bot approach points line up behind the ball toward goal center', () => {
+  const approach = engine.soccerApproachPoint(100, 80, 200, 80, 35);
+  assert.deepEqual(approach, { x: 65, y: 80 });
+  const offset = engine.soccerApproachPoint(100, 80, 200, 80, 35, 12);
+  assert.deepEqual(offset, { x: 65, y: 92 });
 });
 
 test('laser preview is bounded to the configured eight-cell range', () => {
