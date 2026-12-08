@@ -1,7 +1,10 @@
-Tanks 2.0.4 improves Soccer bot attacks and ball visuals.
+Tanks 2.0.5 adds player-facing sound and pause controls, saved setup preferences, and configurable bot difficulty.
 
-- Soccer bots now line up behind the ball toward the opposing goal and focus more on scoring than chasing distant defenders.
-- Bot pushes and bullet hits cannot kick the ball toward that bot's own goal.
-- Reworked the ball with a shaded sphere, stitched white hexagons, and classic black pentagons based on the reference image.
+- Pause or resume a match from the top bar or with Escape. Matches still pause when the app loses focus.
+- Adjust sound volume or mute in Settings; shots, hits, power-ups, goals, and pause actions have light synthesized effects.
+- Setup, player controls and colors, bot difficulty, and sound preferences are saved between launches.
+- Choose Casual, Standard, or Hard bots. Soccer bots take turns protecting their goal and attacking the ball.
+- Bots weigh power-up usefulness and route danger, and prefer useful shields and weapons over duplicate or Rapid Fire pickups.
+- Regression tests now include every game mode, settings persistence, pause/resume, and a 24-bot match soak.
 
-The Windows x64 installer checks for updates automatically. You can view download progress in Settings and restart when ready to install.
+The Windows x64 installer checks for updates automatically. View download progress in Settings and restart when ready to install.

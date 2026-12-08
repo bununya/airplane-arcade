@@ -23,6 +23,30 @@ const MAX_PARTICLES = 1400;
 const ROUTE_FIELD_CACHE_LIMIT = 32;
 const ROUTE_WAYPOINT_CACHE_LIMIT = 384;
 
+const BOT_DIFFICULTIES = {
+  casual: { thinkMin: .31, thinkMax: .47, dodgeMin: .18, dodgeMax: .27, aimBias: .105, aimMin: .075, aimMax: .15, fireMin: .2, fireMax: .32, fireChance: .67, sprayChance: .1 },
+  standard: { thinkMin: .16, thinkMax: .29, dodgeMin: .1, dodgeMax: .16, aimBias: .04, aimMin: .14, aimMax: .27, fireMin: .14, fireMax: .24, fireChance: .91, sprayChance: .2 },
+  hard: { thinkMin: .09, thinkMax: .17, dodgeMin: .075, dodgeMax: .12, aimBias: .018, aimMin: .23, aimMax: .36, fireMin: .1, fireMax: .18, fireChance: .97, sprayChance: .3 }
+};
+
+function botDifficultySettings(level = 'standard') {
+  return BOT_DIFFICULTIES[level] || BOT_DIFFICULTIES.standard;
+}
+
+function botPowerupPriority(type, tank = {}) {
+  if (type === 'speed') return tank.speedBoost ? 0 : 1.8;
+  if (type === 'shield') return Math.max(.35, 3.2 - (Number(tank.shieldCharges) || 0) * .8);
+  const queued = [tank.power, ...(tank.powerQueue || []).map((item) => item.type)];
+  const base = { rocket: 2.8, laser: 2.65, spread: 2.5, railgun: 2.4, rapid: 1.45 }[type] || 1.5;
+  return queued.includes(type) ? base * .2 : base;
+}
+
+function soccerBotRole(slot, teamSize, ballX, centerX, attackDirection, cell) {
+  if (teamSize < 2 || slot !== 0) return 'striker';
+  const ballOnOwnHalf = (ballX - centerX) * attackDirection < cell * .12;
+  return ballOnOwnHalf ? 'defender' : 'goalkeeper';
+}
+
 const MAP_SIZES = {
   tiny: { label: 'TINY', cols: 8, rows: 4 },
   compact: { label: 'COMPACT', cols: 10, rows: 6 },
@@ -1605,6 +1629,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const survivalMode = gameOptions.mode === 'survival';
   const soccerMode = gameOptions.mode === 'soccer';
   const objectiveMode = gameOptions.mode === 'hill' || gameOptions.mode === 'ctf';
+  const botTuning = botDifficultySettings(gameOptions.botDifficulty);
+  const playSound = typeof gameOptions.playSound === 'function' ? gameOptions.playSound : () => {};
+  const reportPauseState = typeof gameOptions.onPauseState === 'function' ? gameOptions.onPauseState : () => {};
   const respawnMode = objectiveMode || soccerMode;
   const targetWins = gameOptions.mode === 'battle'
     ? Math.max(1, Math.min(20, Math.round(Number(gameOptions.targetWins) || 8))) : 0;
@@ -1953,6 +1980,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
           roundMessage.style.setProperty('--capture-team-color', PALETTES[teamPaletteIndices[scoringTeam] ?? carrier.paletteIndex].light);
           captureMessageTimer = 1.05;
           eliminationMessageTimer = 0;
+          playSound('score');
           const center = objectiveCenter();
           ctfFlag = { x: center.x, y: center.y, homeX: center.x, homeY: center.y, carrier: null };
         }
@@ -2020,6 +2048,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     addTeamPoints(scoringTeam, 1);
     const teamColor = PALETTES[teamPaletteIndices[scoringTeam] ?? 0];
     captureMessage = `${teamColor.name.toUpperCase()} TEAM SCORED`;
+    playSound('score');
     roundMessage.style.setProperty('--capture-team-color', teamColor.light);
     captureMessageTimer = .55;
     soccerBall = makeSoccerBall();
@@ -2510,6 +2539,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const killerIndex = Number.isInteger(cause.owner) ? cause.owner : -1;
     const killer = killerIndex >= 0 ? tanks[killerIndex] : null;
     if (killer && killer !== victim && (!teamMode || killer.teamId !== victim.teamId)) matchStats[killerIndex].kills += 1;
+    if ((killer && !killer.isBot) || !victim.isBot) playSound('hit');
     const palette = PALETTES[victim.paletteIndex];
     const weapon = cause.weapon || 'normal';
     if (weapon === 'laser') addZapExplosion(victim, palette);
@@ -2679,6 +2709,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         tank.speedScale = 1.25;
         tank.speedUntil = simTime + 8;
       } else queuePower(tank, powerup.type);
+      if (!tank.isBot) playSound('power');
       tank.powerClock = simTime;
       tank.cooldown = Math.min(tank.cooldown, .12);
       return false;
@@ -3030,10 +3061,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       const distance = (path.length - 1) * maze.cell + Math.hypot(tank.x - startX, tank.y - startY)
         + Math.hypot(powerup.x - endX, powerup.y - endY);
       const risk = botPathRisk(path, bulletRisk);
-      return { powerup, path, distance, risk, cost: distance + risk * maze.cell * 2.2 };
+      const preference = botPowerupPriority(powerup.type, tank);
+      return { powerup, path, distance, risk, preference,
+        cost: distance + risk * maze.cell * 2.6 - preference * maze.cell * .68 };
     }).filter(Boolean);
-    const selectedPower = (powerOptions.find((option) => option.powerup === currentPower && option.risk < 2)
-      || powerOptions.sort((a, b) => a.cost - b.cost)[0]);
+    const selectedPower = powerOptions.find((option) => option.powerup === currentPower && option.risk < 2)
+      || powerOptions.filter((option) => option.risk < 2).sort((a, b) => a.cost - b.cost)[0]
+      || powerOptions.sort((a, b) => a.cost - b.cost)[0];
     const powerRouteAvailable = Boolean(selectedPower && (selectedPower.powerup.type === 'speed'
       ? !tank.speedBoost
       : selectedPower.powerup.type === 'shield' || !tank.power || tank.powerQueue.length < MAX_POWER_QUEUE));
@@ -3135,6 +3169,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       const teammates = tanks.filter((member) => member.teamIndex === tank.teamIndex);
       const slot = Math.max(0, teammates.indexOf(tank));
       const laneOffset = (slot - (teammates.length - 1) / 2) * maze.cell * .1;
+      const attackDirection = tank.teamIndex === 0 ? 1 : -1;
+      const role = soccerBotRole(slot, teammates.length, soccerBall.x,
+        maze.left + maze.width / 2, attackDirection, maze.cell);
+      brain.soccerRole = role;
       const targetGoal = soccerGoal(1 - tank.teamIndex);
       const targetGoalX = (targetGoal.left + targetGoal.right) / 2;
       const targetGoalY = (targetGoal.top + targetGoal.bottom) / 2;
@@ -3144,11 +3182,20 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         x: Math.max(maze.left + maze.cell * .7, Math.min(maze.left + maze.width - maze.cell * .7, kickPoint.x)),
         y: Math.max(maze.top + maze.cell * .65, Math.min(maze.top + maze.height - maze.cell * .65, kickPoint.y))
       };
+      const ownGoal = soccerGoal(tank.teamIndex);
+      const guardPoint = {
+        x: tank.teamIndex === 0 ? ownGoal.right + maze.cell * .58 : ownGoal.left - maze.cell * .58,
+        y: targetGoalY + laneOffset
+      };
       const opponentNearBall = enemies
         .filter(({ tank: enemy, distance }) => distance < maze.cell * 1.05
           && Math.hypot(enemy.x - soccerBall.x, enemy.y - soccerBall.y) < maze.cell * 1.55)
         .sort((a, b) => a.distance - b.distance)[0];
-      const immediateOpponent = opponentNearBall
+      const goalkeeperThreat = role === 'goalkeeper' ? enemies
+        .map((enemy) => ({ ...enemy, guardDistance: Math.hypot(enemy.tank.x - guardPoint.x, enemy.tank.y - guardPoint.y) }))
+        .filter((enemy) => enemy.guardDistance < maze.cell * 1.35)
+        .sort((a, b) => a.guardDistance - b.guardDistance)[0] : null;
+      const immediateOpponent = opponentNearBall || goalkeeperThreat
         || (nearestEnemy && nearestEnemy.distance < maze.cell * .9 ? nearestEnemy : null);
       if (immediateOpponent) {
         brain.targetKind = 'enemy';
@@ -3158,7 +3205,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       } else {
         brain.targetKind = 'objective';
         brain.targetPlayer = null;
-        brain.targetPoint = approachPoint;
+        brain.targetPoint = role === 'goalkeeper' ? guardPoint : approachPoint;
         brain.targetPowerup = null;
       }
     }
@@ -3185,7 +3232,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     brain.dodgeCheckIn -= dt;
     if (brain.dodgeUntil <= simTime) brain.dodgePoint = null;
     if (brain.dodgeCheckIn <= 0) {
-      brain.dodgeCheckIn = randomBetween(.1, .16);
+      brain.dodgeCheckIn = randomBetween(botTuning.dodgeMin, botTuning.dodgeMax);
       if (!brain.dodgePoint) {
         const threat = findBotBulletThreat(tank, index);
         const point = threat && chooseBotDodgePoint(tank, threat, brain.targetPoint, buildBotBulletRiskMap(index));
@@ -3197,8 +3244,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     }
     if (brain.thinkIn <= 0) {
       refreshBotTarget(tank, index);
-      brain.thinkIn = randomBetween(.16, .29);
-      brain.angleBias = randomBetween(-.04, .04);
+      brain.thinkIn = randomBetween(botTuning.thinkMin, botTuning.thinkMax);
+      brain.angleBias = randomBetween(-botTuning.aimBias, botTuning.aimBias);
       if (Math.random() < .12) brain.orbitSign *= -1;
       if (brain.attackStyleIn <= 0) {
       brain.attackStyle = Math.random() < .62 ? 'orbit' : 'approach';
@@ -3282,7 +3329,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       && Math.hypot(tank.x - brain.targetPoint.x, tank.y - brain.targetPoint.y) < maze.cell * .22);
     if (decisionDue && !tank.power && brain.sprayShotsLeft <= 0 && brain.sprayCooldownUntil <= simTime
       && target && hasSight && !dodging && tank.ammo >= 3 && targetDistance < maze.cell * 2.8
-      && Math.random() < .2) {
+      && Math.random() < botTuning.sprayChance) {
       const leadTime = projectileInterceptTime(tank, target,
         bulletSpeedFor(tank, BULLET_SPEED * (maze.movementScale || 1)));
       brain.sprayCenterAngle = Math.atan2(target.y + target.vy * leadTime - tank.y,
@@ -3345,7 +3392,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
     let shoot = false;
     if (brain.fireCheckIn <= 0) {
-      brain.fireCheckIn = tank.power === 'rapid' ? randomBetween(.06, .11) : randomBetween(.14, .24);
+      brain.fireCheckIn = tank.power === 'rapid' ? randomBetween(.06, .11)
+        : randomBetween(botTuning.fireMin, botTuning.fireMax);
       if (!dodging && target && hasSight && (brain.targetKind === 'enemy' || atSafeSpot || reverseFiring)) {
         const mapScale = maze.movementScale || 1;
         const baseProjectileSpeed = tank.power === 'spread' ? 218 * mapScale
@@ -3365,8 +3413,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         const sprayAimAngle = brain.sprayCenterAngle + [-.2, 0, .2][Math.min(2, brain.sprayIndex)];
         const firingAngle = brain.sprayShotsLeft > 0 && !tank.power ? sprayAimAngle : aimAngle;
         const aimError = Math.atan2(Math.sin(firingAngle - tank.angle), Math.cos(firingAngle - tank.angle));
-        const tolerance = brain.sprayShotsLeft > 0 && !tank.power ? randomBetween(.1, .19) : randomBetween(.14, .27);
-        if (Math.abs(aimError) < tolerance && Math.random() < .91) shoot = true;
+        const tolerance = brain.sprayShotsLeft > 0 && !tank.power ? randomBetween(botTuning.aimMin * .75, botTuning.aimMax * .75)
+          : randomBetween(botTuning.aimMin, botTuning.aimMax);
+        if (Math.abs(aimError) < tolerance && Math.random() < botTuning.fireChance) shoot = true;
       } else if (!dodging && soccerBallAhead) {
         const ballAngle = Math.atan2(soccerBall.y - tank.y, soccerBall.x - tank.x);
         const aimError = Math.atan2(Math.sin(ballAngle - tank.angle), Math.cos(ballAngle - tank.angle));
@@ -3682,6 +3731,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       moveTank(tank, dt, keys, profile, maze, mouseTarget, botInput);
       spawnTankTrail(tank, dt, Math.hypot(tank.x - oldX, tank.y - oldY));
       if (shoot && tank.cooldown <= 0 && tank.reloadTimer <= 0 && tank.ammo > 0) {
+        if (!tank.isBot) playSound('shot');
         fire(tank, index, bullets, simTime, tanks, maze);
       }
     }
@@ -3862,6 +3912,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     keys.clear();
     mouseDown = false;
     lastFrame = 0;
+    reportPauseState(true);
   }
   function resumeGame() {
     if (destroyed || frameFailed || document.hidden || !isGamePaused) return;
@@ -3869,6 +3920,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     keys.clear();
     mouseDown = false;
     lastFrame = 0;
+    reportPauseState(false);
+  }
+  function togglePause() {
+    if (isGamePaused) resumeGame();
+    else pauseGame();
+    playSound('pause');
+    return isGamePaused;
   }
   function onBlur() { pauseGame(); }
   function onFocus() { resumeGame(); }
@@ -3885,11 +3943,14 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerUp);
+  reportPauseState(false);
   updateScore();
   frameId = requestAnimationFrame(frame);
 
   return {
     restart: restartMatch,
+    togglePause,
+    isPaused: () => isGamePaused,
     destroy() {
       destroyed = true;
       cancelAnimationFrame(frameId);

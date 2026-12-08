@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.5
+
+- Added a real pause/resume button and Escape shortcut for matches.
+- Added synthesized shot, hit, pickup, score, and pause sounds with mute and volume controls.
+- Saved match setup, bot difficulty, colors, controls, and audio preferences between launches.
+- Added Casual, Standard, and Hard bot behavior settings.
+- Soccer bots now use a rotating goalkeeper/defender role while teammates attack the ball and opposing goal.
+- Bot power-up choices now favor useful weapons and shields, discount duplicates, and avoid selecting a dangerous route when a safer pickup is available.
+- Added focused AI regression checks and an Electron test that exercises every mode and soaks a 24-bot Battle match.
+
 ## 2.0.4
 
 - Soccer bots line up behind the ball toward the opposing goal and focus on scoring when defenders are not close.

@@ -1,4 +1,5 @@
 import { startTanksGame, drawTanksPreview, PALETTES } from './tanks-game.js';
+import { createSoundManager } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
 const modeNames = {
@@ -18,12 +19,81 @@ let soccerTeamSize = 2;
 let soccerGoalsToWin = 5;
 let objectiveTeamSize = 2;
 let objectiveMatchDuration = 180;
+let selectedBotDifficulty = 'standard';
 let botCountTouched = false;
 const selectedTankColors = [0, 1, 2];
 const defaultControlIds = ['wasd', 'arrows', 'mouse'];
 const selectedControlIds = [...defaultControlIds];
 let activeMode = null;
 let activeGame = null;
+const PREFERENCES_KEY = 'tanks.setup.preferences.v1';
+let storedPreferences = {};
+try { storedPreferences = JSON.parse(localStorage.getItem(PREFERENCES_KEY) || '{}') || {}; }
+catch { storedPreferences = {}; }
+const validModes = new Set(Object.keys(modeNames));
+if (validModes.has(storedPreferences.mode)) selectedTanksMode = storedPreferences.mode;
+selectedTanksPlayerCount = Math.max(1, Math.min(3, Number(storedPreferences.players) || 2));
+selectedBotCount = Math.max(0, Math.min(24, Number(storedPreferences.bots) || 0));
+botCountTouched = Number.isFinite(Number(storedPreferences.bots));
+battleTeamSize = [0, 2, 3].includes(Number(storedPreferences.battleTeamSize)) ? Number(storedPreferences.battleTeamSize) : 0;
+battleRoundsToWin = Math.max(1, Math.min(20, Number(storedPreferences.battleRounds) || 8));
+soccerTeamSize = Math.max(1, Math.min(4, Number(storedPreferences.soccerTeamSize) || 2));
+soccerGoalsToWin = Math.max(1, Math.min(20, Number(storedPreferences.soccerGoals) || 5));
+objectiveTeamSize = Number(storedPreferences.objectiveTeamSize) === 1 ? 1 : 2;
+objectiveMatchDuration = Math.max(30, Math.min(300, Number(storedPreferences.objectiveDuration) || 180));
+selectedBotDifficulty = ['casual', 'standard', 'hard'].includes(storedPreferences.botDifficulty)
+  ? storedPreferences.botDifficulty : 'standard';
+if (Array.isArray(storedPreferences.colors)) storedPreferences.colors.slice(0, 3).forEach((value, index) => {
+  selectedTankColors[index] = Math.max(0, Math.min(PALETTES.length - 1, Number(value) || 0));
+});
+if (Array.isArray(storedPreferences.controls)) storedPreferences.controls.slice(0, 3).forEach((value, index) => {
+  if (['wasd', 'arrows', 'mouse'].includes(value)) selectedControlIds[index] = value;
+});
+for (let index = 0; index < selectedTanksPlayerCount; index += 1) {
+  if (selectedControlIds.slice(0, index).includes(selectedControlIds[index])) {
+    selectedControlIds[index] = defaultControlIds.find((value) => !selectedControlIds.slice(0, index).includes(value));
+  }
+  if (selectedTankColors.slice(0, index).includes(selectedTankColors[index])
+    && !(Number(storedPreferences.battleTeamSize) > 0 && Math.floor(index / Number(storedPreferences.battleTeamSize)) === 0)) {
+    selectedTankColors[index] = (selectedTankColors[index] + index + 1) % PALETTES.length;
+  }
+}
+const soundManager = createSoundManager({
+  volume: storedPreferences.soundVolume === undefined ? .7 : Number(storedPreferences.soundVolume),
+  muted: Boolean(storedPreferences.soundMuted)
+});
+
+function savePreferences() {
+  try {
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify({
+      mode: selectedTanksMode, players: selectedTanksPlayerCount, bots: selectedBotCount,
+      battleTeamSize, battleRounds: battleRoundsToWin, soccerTeamSize, soccerGoals: soccerGoalsToWin,
+      objectiveTeamSize, objectiveDuration: objectiveMatchDuration, colors: selectedTankColors,
+      controls: selectedControlIds, botDifficulty: selectedBotDifficulty,
+      soundVolume: soundManager.volume, soundMuted: soundManager.muted
+    }));
+  } catch { /* Keep settings usable when local storage is disabled. */ }
+}
+
+function updateSoundButtons() {
+  const muted = soundManager.muted || soundManager.volume === 0;
+  [$('soundSetup'), $('otherMute')].forEach((button) => {
+    if (!button) return;
+    button.textContent = muted ? '♪' : '♫';
+    button.classList.toggle('muted', muted);
+    button.setAttribute('aria-pressed', String(muted));
+    button.setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute sound');
+    button.title = muted ? 'Turn sound on' : 'Mute sound';
+  });
+  $('soundSettingsToggle').textContent = muted ? 'SOUND OFF' : 'SOUND ON';
+  $('soundSettingsToggle').setAttribute('aria-pressed', String(muted));
+}
+
+function toggleSound() {
+  soundManager.setMuted(!soundManager.muted);
+  updateSoundButtons();
+  savePreferences();
+}
 
 function isObjectiveMode() {
   return selectedTanksMode === 'hill' || selectedTanksMode === 'ctf';
@@ -314,11 +384,14 @@ function returnToSetup() {
   $('setupScreen').classList.remove('is-hidden');
   $('setupMain').classList.remove('is-hidden');
   $('settingsScreen').classList.add('is-hidden');
+  $('otherPause').textContent = 'PAUSE';
+  $('otherPause').setAttribute('aria-pressed', 'false');
   window.tanks?.setFullscreen(false);
 }
 
 function startCurrent() {
   refreshBotOptions();
+  soundManager.unlock();
   const teamSize = currentTeamSize();
   const requestedMode = `${selectedTanksMode}-${teamSize || 'ffa'}`;
   if (activeMode === requestedMode && activeGame) return true;
@@ -333,7 +406,14 @@ function startCurrent() {
   activeGame = startTanksGame($('otherGameMount'), 'tiny', selectedTanksPlayerCount,
     selectedControlIds, selectedBotCount, selectedTankColors,
     { mode: selectedTanksMode, teamSize, teamCount: currentTeamCount(), matchDurationSeconds: objectiveMatchDuration,
-      targetWins: battleRoundsToWin, targetGoals: soccerGoalsToWin, onMenu: returnToSetup });
+      targetWins: battleRoundsToWin, targetGoals: soccerGoalsToWin, botDifficulty: selectedBotDifficulty,
+      playSound: (kind) => soundManager.play(kind),
+      onPauseState: (paused) => {
+        $('otherPause').textContent = paused ? 'RESUME' : 'PAUSE';
+        $('otherPause').setAttribute('aria-pressed', String(paused));
+      }, onMenu: returnToSetup });
+  $('otherPause').textContent = 'PAUSE';
+  $('otherPause').setAttribute('aria-pressed', 'false');
   return true;
 }
 
@@ -408,6 +488,23 @@ $('tanksSettings').querySelectorAll('[data-player-control]').forEach((select) =>
 $('startButton').addEventListener('click', startCurrent);
 $('otherBack').addEventListener('click', returnToSetup);
 $('otherRestart').addEventListener('click', () => activeGame?.restart?.());
+$('otherPause').addEventListener('click', () => activeGame?.togglePause?.());
+$('soundSetup').addEventListener('click', toggleSound);
+$('otherMute').addEventListener('click', toggleSound);
+$('soundSettingsToggle').addEventListener('click', toggleSound);
+$('soundVolume').addEventListener('input', (event) => {
+  const volume = Math.max(0, Math.min(1, Number(event.currentTarget.value) / 100));
+  soundManager.setVolume(volume);
+  $('soundVolumeValue').textContent = `${Math.round(volume * 100)}%`;
+  updateSoundButtons();
+});
+$('botDifficulty').addEventListener('change', (event) => {
+  selectedBotDifficulty = ['casual', 'standard', 'hard'].includes(event.currentTarget.value)
+    ? event.currentTarget.value : 'standard';
+});
+document.addEventListener('input', savePreferences);
+document.addEventListener('change', savePreferences);
+document.addEventListener('click', savePreferences);
 
 function showSetupSettings(show) {
   $('setupScreen').classList.toggle('settings-open', show);
@@ -478,11 +575,20 @@ window.tanks?.onUpdateState?.(renderUpdateState);
 window.tanks?.getUpdateState?.().then(renderUpdateState);
 window.tanksCollection = { startCurrent, returnToSetup, getSelectedGame: () => selectedTanksMode };
 
+$('battleRoundsToWin').value = String(battleRoundsToWin);
+$('objectiveMatchDuration').value = String(objectiveMatchDuration);
+$('botDifficulty').value = selectedBotDifficulty;
+$('soundVolume').value = String(Math.round(soundManager.volume * 100));
+$('soundVolumeValue').textContent = `${Math.round(soundManager.volume * 100)}%`;
+Array.from($('tanksSettings').querySelectorAll('[data-player-control]')).forEach((select, index) => {
+  select.value = selectedControlIds[index];
+});
 refreshSetup();
+updateSoundButtons();
 window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && activeMode) {
     event.preventDefault();
-    returnToSetup();
+    activeGame?.togglePause?.();
   } else if (event.key === 'Enter' && !activeMode && !$('setupScreen').classList.contains('is-hidden')
     && !$('settingsScreen').classList.contains('is-hidden')) {
     return;

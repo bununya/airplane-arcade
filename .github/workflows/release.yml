@@ -27,6 +27,9 @@ jobs:
       - name: Run regression checks
         run: npm test
 
+      - name: Run gameplay and 24-bot soak checks
+        run: npm run test:soak
+
       - name: Create the GitHub release page
         shell: bash
         run: |

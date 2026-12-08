@@ -1,6 +1,6 @@
 {
   "name": "tanks-arcade",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "A local Windows tank arcade with Battle, Survival, King of the Hill, Capture the Flag, and Soccer.",
   "main": "main.js",
   "author": "Bununya",
@@ -12,6 +12,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test",
+    "test:soak": "electron tests/electron-soak.cjs",
     "dist:win": "electron-builder --win nsis --x64",
     "dist:win:installer": "electron-builder --win nsis --x64",
     "dist:win:portable": "electron-builder --win portable --x64"

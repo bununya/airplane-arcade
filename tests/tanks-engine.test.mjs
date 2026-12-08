@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{ startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, CONTROL_PROFILES \};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseSoccerSpawnCells, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseSoccerSpawnCells, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, botPowerupPriority, botDifficultySettings };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -104,6 +104,34 @@ test('Soccer bot approach points line up behind the ball toward goal center', ()
   assert.deepEqual(approach, { x: 65, y: 80 });
   const offset = engine.soccerApproachPoint(100, 80, 200, 80, 35, 12);
   assert.deepEqual(offset, { x: 65, y: 92 });
+});
+
+test('Soccer bots divide keeper and striker roles without abandoning a threatened goal', () => {
+  assert.equal(engine.soccerBotRole(0, 2, 180, 300, 1, 90), 'defender');
+  assert.equal(engine.soccerBotRole(0, 2, 420, 300, 1, 90), 'goalkeeper');
+  assert.equal(engine.soccerBotRole(0, 2, 420, 300, -1, 90), 'defender');
+  assert.equal(engine.soccerBotRole(1, 2, 180, 300, 1, 90), 'striker');
+  assert.equal(engine.soccerBotRole(0, 1, 180, 300, 1, 90), 'striker');
+});
+
+test('bot difficulty settings trade reaction speed and accuracy in a controlled range', () => {
+  const casual = engine.botDifficultySettings('casual');
+  const standard = engine.botDifficultySettings('standard');
+  const hard = engine.botDifficultySettings('hard');
+  assert.ok(casual.thinkMin > standard.thinkMax);
+  assert.ok(hard.thinkMax < standard.thinkMax);
+  assert.ok(casual.fireChance < standard.fireChance && standard.fireChance < hard.fireChance);
+  assert.equal(engine.botDifficultySettings('unknown'), standard);
+});
+
+test('bots prefer useful powerups and deprioritize duplicates and rapid fire', () => {
+  const emptyTank = { shieldCharges: 0, power: null, powerQueue: [] };
+  assert.ok(engine.botPowerupPriority('shield', emptyTank) > engine.botPowerupPriority('rapid', emptyTank));
+  assert.ok(engine.botPowerupPriority('rocket', emptyTank) > engine.botPowerupPriority('rapid', emptyTank));
+  assert.ok(engine.botPowerupPriority('rapid', emptyTank) > 0);
+  assert.ok(engine.botPowerupPriority('rapid', { ...emptyTank, powerQueue: [{ type: 'rapid' }] })
+    < engine.botPowerupPriority('rapid', emptyTank));
+  assert.equal(engine.botPowerupPriority('speed', { speedBoost: true }), 0);
 });
 
 test('laser preview is bounded to the configured eight-cell range', () => {

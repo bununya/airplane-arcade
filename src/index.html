@@ -22,6 +22,7 @@
         <button type="button" class="game-mode-tab" data-game="ctf" aria-pressed="false">CAPTURE THE FLAG</button>
         <button type="button" class="game-mode-tab" data-game="soccer" aria-pressed="false">SOCCER</button>
       </nav>
+      <button id="soundSetup" class="sound-button" type="button" aria-label="Mute sound" aria-pressed="false" title="Mute sound">♫</button>
       <button id="settingsNav" class="settings-nav-button" type="button" aria-label="Open settings" title="Settings"><span aria-hidden="true">⚙</span></button>
     </header>
 
@@ -84,6 +85,7 @@
             <label class="tanks-bot-count-label" for="tanksBotCount">COUNT</label>
             <input id="tanksBotCount" class="tanks-bot-count-input" type="number" min="0" max="24" step="1" value="0" inputmode="numeric" aria-label="Number of bots">
           </div>
+          <div class="bot-difficulty-row"><label class="setting-title" for="botDifficulty">BOT LEVEL</label><select id="botDifficulty" class="bot-difficulty-select"><option value="casual">CASUAL</option><option value="standard" selected>STANDARD</option><option value="hard">HARD</option></select></div>
         </div>
 
         <div class="tanks-control-list" role="group" aria-label="Choose each player's controls and color">
@@ -107,7 +109,11 @@
           <p id="updateMessage" class="update-message">Tanks checks for stable updates automatically.</p>
           <button id="updateAction" class="update-action" type="button">Check for updates</button>
         </section>
-        <div class="settings-footer">More settings will appear here later.</div>
+        <section class="audio-settings" aria-labelledby="audioSettingsHeading">
+          <div class="update-title-row"><div><span class="setting-title">GAMEPLAY</span><h2 id="audioSettingsHeading">Sound</h2></div><button id="soundSettingsToggle" class="sound-settings-toggle" type="button" aria-pressed="false">SOUND ON</button></div>
+          <label class="audio-volume-label" for="soundVolume">VOLUME <strong id="soundVolumeValue">70%</strong></label>
+          <input id="soundVolume" type="range" min="0" max="100" step="1" value="70" aria-label="Sound volume">
+        </section>
       </section>
     </main>
   </section>
@@ -116,7 +122,7 @@
     <header class="other-game-bar">
       <button id="otherBack" class="other-nav-button" type="button">← MENU</button>
       <div class="other-game-title"><span id="otherGameTitle">BATTLE</span></div>
-      <button id="otherRestart" class="other-nav-button" type="button">RESTART</button>
+      <div class="other-game-actions"><button id="otherMute" class="sound-button" type="button" aria-label="Mute sound" aria-pressed="false" title="Mute sound">♫</button><button id="otherPause" class="other-nav-button" type="button" aria-pressed="false">PAUSE</button><button id="otherRestart" class="other-nav-button" type="button">RESTART</button></div>
     </header>
     <section id="otherGameMount" class="other-game-mount"></section>
   </main>
