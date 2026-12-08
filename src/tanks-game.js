@@ -748,11 +748,12 @@ function soulSpawnPockets(maze, playerCount = 0) {
 }
 
 function soulTeamSpawnPockets(maze) {
-  const span = Math.max(0, Math.min(maze.cols - 3, maze.rows - 3));
-  const leftCol = Math.max(1, Math.floor((maze.cols - 1 - span) / 2));
-  const rightCol = Math.min(maze.cols - 2, leftCol + span);
-  const topRow = Math.max(1, Math.floor((maze.rows - 1 - span) / 2));
-  const bottomRow = Math.min(maze.rows - 2, topRow + span);
+  const verticalSpan = Math.max(0, Math.min(maze.cols - 3, maze.rows - 3));
+  const horizontalSpan = Math.min(maze.cols - 3, Math.max(verticalSpan + 1, Math.round(verticalSpan * 1.25)));
+  const leftCol = Math.max(1, Math.floor((maze.cols - 1 - horizontalSpan) / 2));
+  const rightCol = Math.min(maze.cols - 2, leftCol + horizontalSpan);
+  const topRow = Math.max(1, Math.floor((maze.rows - 1 - verticalSpan) / 2));
+  const bottomRow = Math.min(maze.rows - 2, topRow + verticalSpan);
   const pocket = (col, row, inwardX, inwardY) => {
     const base = { col, row };
     return {
@@ -2399,11 +2400,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const backY = -Math.sin(travelAngle);
     const sideX = -backY;
     const sideY = backX;
-    const fanOffsets = [0, 1, -1, .55, -.55, 1.35];
     for (let index = 0; index < visible; index += 1) {
       const phase = simTime * 1.7 + index * 1.91 + tank.player * 2.37;
-      const distance = tank.radius * (1.15 + index * .96 + Math.sin(phase * .55) * .15);
-      const drift = (fanOffsets[index] * .72 + Math.sin(phase) * .58 + Math.sin(phase * .63 + 1.4) * .24) * tank.radius;
+      const row = Math.floor(index / 3);
+      const rowCount = Math.min(3, visible - row * 3);
+      const column = index % 3 - (rowCount - 1) / 2;
+      const distance = tank.radius * (1.35 + row * 2.05 + Math.sin(phase * .55) * .1);
+      const drift = (column * 1.28 + Math.sin(phase) * .12 + Math.sin(phase * .63 + 1.4) * .08) * tank.radius;
       const x = tank.x + backX * distance + sideX * drift;
       const trailY = tank.y + backY * distance + sideY * drift;
       const hover = tank.radius * (.38 + Math.sin(phase * 1.08) * .27);

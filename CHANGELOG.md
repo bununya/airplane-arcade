@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.4
+
+- Spread four-team Soul Hunter bases into a slightly wider rectangle and gave the floating soul followers a roomier two-row layout.
+
 ## 2.1.3
 
 - Soul Hunter's ghost followers now float in a loose, bobbing fan behind each tank instead of lining up in a narrow trail.
