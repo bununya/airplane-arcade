@@ -23,15 +23,11 @@ const MAX_PARTICLES = 1400;
 const ROUTE_FIELD_CACHE_LIMIT = 32;
 const ROUTE_WAYPOINT_CACHE_LIMIT = 384;
 
-const BOT_DIFFICULTIES = {
-  casual: { thinkMin: .31, thinkMax: .47, dodgeMin: .18, dodgeMax: .27, aimBias: .105, aimMin: .075, aimMax: .15, fireMin: .2, fireMax: .32, fireChance: .67, sprayChance: .1 },
-  standard: { thinkMin: .16, thinkMax: .29, dodgeMin: .1, dodgeMax: .16, aimBias: .04, aimMin: .14, aimMax: .27, fireMin: .14, fireMax: .24, fireChance: .91, sprayChance: .2 },
-  hard: { thinkMin: .09, thinkMax: .17, dodgeMin: .075, dodgeMax: .12, aimBias: .018, aimMin: .23, aimMax: .36, fireMin: .1, fireMax: .18, fireChance: .97, sprayChance: .3 }
+const BOT_TUNING = {
+  thinkMin: .09, thinkMax: .17, dodgeMin: .075, dodgeMax: .12,
+  aimBias: .018, aimMin: .23, aimMax: .36,
+  fireMin: .1, fireMax: .18, fireChance: .97, sprayChance: .3
 };
-
-function botDifficultySettings(level = 'standard') {
-  return BOT_DIFFICULTIES[level] || BOT_DIFFICULTIES.standard;
-}
 
 function botPowerupPriority(type, tank = {}) {
   if (type === 'speed') return tank.speedBoost ? 0 : 1.8;
@@ -1629,7 +1625,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const survivalMode = gameOptions.mode === 'survival';
   const soccerMode = gameOptions.mode === 'soccer';
   const objectiveMode = gameOptions.mode === 'hill' || gameOptions.mode === 'ctf';
-  const botTuning = botDifficultySettings(gameOptions.botDifficulty);
+  const botTuning = BOT_TUNING;
   const playSound = typeof gameOptions.playSound === 'function' ? gameOptions.playSound : () => {};
   const reportPauseState = typeof gameOptions.onPauseState === 'function' ? gameOptions.onPauseState : () => {};
   const respawnMode = objectiveMode || soccerMode;

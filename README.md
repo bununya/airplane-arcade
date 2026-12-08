@@ -10,7 +10,7 @@ Tanks is a local arcade game for playing together on one computer. Choose a mode
 - **Capture the Flag:** Choose Solo or Duos across four teams. Teams respawn at marked colored bases. Take the center flag back to your base for 50 points; takedowns are worth 5.
 - **Soccer:** Score goals with the oversized ball. Bots attack, defend, and aim their shots toward the opposing goal.
 
-Both objective modes show team scores along the bottom, put the teams in separate corners, and open a wide area in the center for the objective. Pick the number of local players and bots before each match. Human controls and colors can be selected in setup. Bot difficulty and match setup settings are saved between launches. Pause with the in-game button or Escape; sound effects can be muted or adjusted in Settings.
+Both objective modes show team scores along the bottom, put the teams in separate corners, and open a wide area in the center for the objective. Pick the number of local players and bots before each match. Human controls and colors can be selected in setup. Bots always use their hardest behavior. Match setup settings are saved between launches. Pause with the in-game button or Escape; sound effects can be muted or adjusted in Settings.
 
 ## Get Tanks for Windows
 

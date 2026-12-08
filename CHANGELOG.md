@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.6
+
+- Removed the bot difficulty selector; bots now always use the Hard behavior settings.
+- Removed difficulty from saved setup preferences.
+
 ## 2.0.5
 
 - Added a real pause/resume button and Escape shortcut for matches.

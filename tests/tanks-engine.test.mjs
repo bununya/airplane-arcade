@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{ startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, CONTROL_PROFILES \};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseSoccerSpawnCells, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, botPowerupPriority, botDifficultySettings };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseSoccerSpawnCells, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, botPowerupPriority, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -114,14 +114,12 @@ test('Soccer bots divide keeper and striker roles without abandoning a threatene
   assert.equal(engine.soccerBotRole(0, 1, 180, 300, 1, 90), 'striker');
 });
 
-test('bot difficulty settings trade reaction speed and accuracy in a controlled range', () => {
-  const casual = engine.botDifficultySettings('casual');
-  const standard = engine.botDifficultySettings('standard');
-  const hard = engine.botDifficultySettings('hard');
-  assert.ok(casual.thinkMin > standard.thinkMax);
-  assert.ok(hard.thinkMax < standard.thinkMax);
-  assert.ok(casual.fireChance < standard.fireChance && standard.fireChance < hard.fireChance);
-  assert.equal(engine.botDifficultySettings('unknown'), standard);
+test('bots use the fixed hard-mode reaction, aim, and firing settings', () => {
+  assert.ok(engine.BOT_TUNING.thinkMax <= .17);
+  assert.ok(engine.BOT_TUNING.dodgeMax <= .12);
+  assert.ok(engine.BOT_TUNING.aimMin >= .23);
+  assert.equal(engine.BOT_TUNING.fireChance, .97);
+  assert.equal(engine.BOT_TUNING.sprayChance, .3);
 });
 
 test('bots prefer useful powerups and deprioritize duplicates and rapid fire', () => {

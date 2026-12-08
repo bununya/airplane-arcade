@@ -154,9 +154,6 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .tanks-bot-count-input { width: 66px; height: 31px; padding: 0 8px; border: 1px solid #4c4c4c; border-radius: 6px; outline: 0; background: #303030; color: #f1f1f1; font: 700 11px var(--mono); text-align: center; }
 .tanks-bot-count-input:focus { border-color: #999; }
 .tanks-bot-count-input::-webkit-inner-spin-button, .tanks-bot-count-input::-webkit-outer-spin-button { opacity: .7; }
-.bot-difficulty-row { display: flex; align-items: center; gap: 12px; margin-top: 9px; }
-.bot-difficulty-row .setting-title { margin: 0; }
-.bot-difficulty-select { min-width: 122px; height: 30px; margin-left: auto; padding: 0 9px; border: 1px solid #4c4c4c; border-radius: 6px; background: #303030; color: #eee; font: 700 9px var(--mono); letter-spacing: .45px; }
 .team-format-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
 .team-format-options .tanks-size-button { min-height: 37px; justify-content: center; }
 .team-mode-hint { margin: 7px 1px 0; color: #999; font-size: 11px; line-height: 1.4; }

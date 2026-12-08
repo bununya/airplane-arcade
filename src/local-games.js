@@ -19,7 +19,6 @@ let soccerTeamSize = 2;
 let soccerGoalsToWin = 5;
 let objectiveTeamSize = 2;
 let objectiveMatchDuration = 180;
-let selectedBotDifficulty = 'standard';
 let botCountTouched = false;
 const selectedTankColors = [0, 1, 2];
 const defaultControlIds = ['wasd', 'arrows', 'mouse'];
@@ -41,8 +40,6 @@ soccerTeamSize = Math.max(1, Math.min(4, Number(storedPreferences.soccerTeamSize
 soccerGoalsToWin = Math.max(1, Math.min(20, Number(storedPreferences.soccerGoals) || 5));
 objectiveTeamSize = Number(storedPreferences.objectiveTeamSize) === 1 ? 1 : 2;
 objectiveMatchDuration = Math.max(30, Math.min(300, Number(storedPreferences.objectiveDuration) || 180));
-selectedBotDifficulty = ['casual', 'standard', 'hard'].includes(storedPreferences.botDifficulty)
-  ? storedPreferences.botDifficulty : 'standard';
 if (Array.isArray(storedPreferences.colors)) storedPreferences.colors.slice(0, 3).forEach((value, index) => {
   selectedTankColors[index] = Math.max(0, Math.min(PALETTES.length - 1, Number(value) || 0));
 });
@@ -69,7 +66,7 @@ function savePreferences() {
       mode: selectedTanksMode, players: selectedTanksPlayerCount, bots: selectedBotCount,
       battleTeamSize, battleRounds: battleRoundsToWin, soccerTeamSize, soccerGoals: soccerGoalsToWin,
       objectiveTeamSize, objectiveDuration: objectiveMatchDuration, colors: selectedTankColors,
-      controls: selectedControlIds, botDifficulty: selectedBotDifficulty,
+      controls: selectedControlIds,
       soundVolume: soundManager.volume, soundMuted: soundManager.muted
     }));
   } catch { /* Keep settings usable when local storage is disabled. */ }
@@ -406,7 +403,7 @@ function startCurrent() {
   activeGame = startTanksGame($('otherGameMount'), 'tiny', selectedTanksPlayerCount,
     selectedControlIds, selectedBotCount, selectedTankColors,
     { mode: selectedTanksMode, teamSize, teamCount: currentTeamCount(), matchDurationSeconds: objectiveMatchDuration,
-      targetWins: battleRoundsToWin, targetGoals: soccerGoalsToWin, botDifficulty: selectedBotDifficulty,
+      targetWins: battleRoundsToWin, targetGoals: soccerGoalsToWin,
       playSound: (kind) => soundManager.play(kind),
       onPauseState: (paused) => {
         $('otherPause').textContent = paused ? 'RESUME' : 'PAUSE';
@@ -498,10 +495,6 @@ $('soundVolume').addEventListener('input', (event) => {
   $('soundVolumeValue').textContent = `${Math.round(volume * 100)}%`;
   updateSoundButtons();
 });
-$('botDifficulty').addEventListener('change', (event) => {
-  selectedBotDifficulty = ['casual', 'standard', 'hard'].includes(event.currentTarget.value)
-    ? event.currentTarget.value : 'standard';
-});
 document.addEventListener('input', savePreferences);
 document.addEventListener('change', savePreferences);
 document.addEventListener('click', savePreferences);
@@ -577,7 +570,6 @@ window.tanksCollection = { startCurrent, returnToSetup, getSelectedGame: () => s
 
 $('battleRoundsToWin').value = String(battleRoundsToWin);
 $('objectiveMatchDuration').value = String(objectiveMatchDuration);
-$('botDifficulty').value = selectedBotDifficulty;
 $('soundVolume').value = String(Math.round(soundManager.volume * 100));
 $('soundVolumeValue').textContent = `${Math.round(soundManager.volume * 100)}%`;
 Array.from($('tanksSettings').querySelectorAll('[data-player-control]')).forEach((select, index) => {
