@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.3
+
+- Soul Hunter's ghost followers now float in a loose, bobbing fan behind each tank instead of lining up in a narrow trail.
+
 ## 2.1.2
 
 - Soul Hunter's four-team Duos and Trios now spawn around a centered square, with open pockets and equal spacing between each team's base.

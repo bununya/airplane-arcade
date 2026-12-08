@@ -2399,20 +2399,26 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const backY = -Math.sin(travelAngle);
     const sideX = -backY;
     const sideY = backX;
+    const fanOffsets = [0, 1, -1, .55, -.55, 1.35];
     for (let index = 0; index < visible; index += 1) {
-      const distance = tank.radius * (1.1 + index * .92);
-      const sway = Math.sin(simTime * 3.1 - index * .75 + tank.player) * tank.radius * .2;
-      const x = tank.x + backX * distance + sideX * sway;
-      const y = tank.y + backY * distance + sideY * sway
-        - tank.radius * .26 + Math.sin(simTime * 3 + index * .8) * tank.radius * .12;
+      const phase = simTime * 1.7 + index * 1.91 + tank.player * 2.37;
+      const distance = tank.radius * (1.15 + index * .96 + Math.sin(phase * .55) * .15);
+      const drift = (fanOffsets[index] * .72 + Math.sin(phase) * .58 + Math.sin(phase * .63 + 1.4) * .24) * tank.radius;
+      const x = tank.x + backX * distance + sideX * drift;
+      const trailY = tank.y + backY * distance + sideY * drift;
+      const hover = tank.radius * (.38 + Math.sin(phase * 1.08) * .27);
+      const y = trailY - hover;
       const alpha = .5 + .18 * (.5 + .5 * Math.sin(simTime * 4 + index));
       ctx.save();
+      ctx.globalAlpha = .13;
+      ctx.fillStyle = '#090b10';
+      ctx.beginPath(); ctx.ellipse(x + 3, trailY + tank.radius * .14, tank.radius * .23, tank.radius * .1, 0, 0, TAU); ctx.fill();
       ctx.globalAlpha = alpha;
       ctx.shadowColor = palette.light; ctx.shadowBlur = 10;
       ctx.fillStyle = palette.light;
       ctx.beginPath(); ctx.arc(x, y, Math.max(3, tank.radius * .42), 0, TAU); ctx.fill();
       ctx.shadowBlur = 0;
-      drawTank(ctx, { ...tank, x, y, angle: tank.angle, scale: tank.scale * .4,
+      drawTank(ctx, { ...tank, x, y, angle: tank.angle + Math.sin(phase * .7) * .08, scale: tank.scale * .4,
         radius: tank.radius * .4, recoil: 0, shieldCharges: 0, power: null, exploding: false }, simTime);
       ctx.restore();
     }
