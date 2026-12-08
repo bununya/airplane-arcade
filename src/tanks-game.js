@@ -19,6 +19,9 @@ const MAX_SURVIVAL_BOTS = 24;
 const DUO_TEAM_COUNT = 4;
 const TRIO_TEAM_COUNT = 4;
 const MAX_POWER_QUEUE = 8;
+const MAX_PARTICLES = 1400;
+const ROUTE_FIELD_CACHE_LIMIT = 32;
+const ROUTE_WAYPOINT_CACHE_LIMIT = 384;
 
 const MAP_SIZES = {
   tiny: { label: 'TINY', cols: 8, rows: 4 },
@@ -51,6 +54,17 @@ const CONTROL_PROFILES = {
   },
   mouse: { label: 'MOUSE + CLICK', mouse: true, shoot: [] }
 };
+
+const SUPPORTED_KEY_CODES = new Set(Object.values(CONTROL_PROFILES).flatMap((profile) => [
+  profile.forward, profile.backward, profile.left, profile.right, ...profile.shoot
+].filter(Boolean)));
+
+const MAZE_DIRECTIONS = [
+  { dc: 0, dr: -1, wall: 'top' },
+  { dc: 1, dr: 0, wall: 'right' },
+  { dc: 0, dr: 1, wall: 'bottom' },
+  { dc: -1, dr: 0, wall: 'left' }
+];
 
 export const PALETTES = [
   { name: 'Red', base: '#df2727', light: '#ff6960', dark: '#8c1718', track: '#28272a', shot: '#bebebe' },
@@ -244,6 +258,30 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
         if (row < rows - 1) { grid[row][col].bottom = false; grid[row + 1][col].top = false; }
       }
     }
+
+    // Odd-sized arenas can leave a single center-row or center-column tile
+    // sealed off by mirrored walls. Open the full center seams so every
+    // quarter remains reachable while keeping the layout fair and mirrored.
+    for (let row = 0; row < rows; row += 1) {
+      const seams = cols % 2 === 0 ? [[centerCol - 1, centerCol]]
+        : [[centerCol - 1, centerCol], [centerCol, centerCol + 1]];
+      for (const [leftCol, rightCol] of seams) {
+        if (leftCol >= 0 && rightCol < cols) {
+          grid[row][leftCol].right = false;
+          grid[row][rightCol].left = false;
+        }
+      }
+    }
+    for (let col = 0; col < cols; col += 1) {
+      const seams = rows % 2 === 0 ? [[centerRow - 1, centerRow]]
+        : [[centerRow - 1, centerRow], [centerRow, centerRow + 1]];
+      for (const [topRow, bottomRow] of seams) {
+        if (topRow >= 0 && bottomRow < rows) {
+          grid[topRow][col].bottom = false;
+          grid[bottomRow][col].top = false;
+        }
+      }
+    }
   }
 
   if (soccerMode) {
@@ -407,6 +445,8 @@ function createBotBrain() {
     planUntil: 0,
     safeSpot: null,
     targetPowerup: null,
+    riskMap: null,
+    riskMapExpires: 0,
     input: { forward: false, backward: false, left: false, right: false, shoot: false }
   };
 }
@@ -1154,38 +1194,63 @@ function mazeCellAt(maze, x, y) {
   };
 }
 
-function findMazeCellPath(maze, start, goal) {
-  const key = (col, row) => row * maze.cols + col;
-  const startKey = key(start.col, start.row);
-  const goalKey = key(goal.col, goal.row);
-  if (startKey === goalKey) return [{ col: start.col, row: start.row }];
-  const parents = new Int32Array(maze.cols * maze.rows).fill(-1);
-  const queue = [startKey];
+const mazeRouteFieldCache = new WeakMap();
+const mazeWaypointCache = new WeakMap();
+
+function getMazeRouteField(maze, start) {
+  const startKey = start.row * maze.cols + start.col;
+  let fields = mazeRouteFieldCache.get(maze);
+  if (!fields) {
+    fields = new Map();
+    mazeRouteFieldCache.set(maze, fields);
+  }
+  if (fields.has(startKey)) {
+    const field = fields.get(startKey);
+    fields.delete(startKey);
+    fields.set(startKey, field);
+    return field;
+  }
+
+  const cellCount = maze.cols * maze.rows;
+  const parents = new Int32Array(cellCount).fill(-1);
+  const distances = new Int16Array(cellCount).fill(-1);
+  const queue = new Int32Array(cellCount);
+  let head = 0;
+  let tail = 0;
   parents[startKey] = startKey;
-  const directions = [
-    { dc: 0, dr: -1, wall: 'top' },
-    { dc: 1, dr: 0, wall: 'right' },
-    { dc: 0, dr: 1, wall: 'bottom' },
-    { dc: -1, dr: 0, wall: 'left' }
-  ];
-  for (let cursor = 0; cursor < queue.length && parents[goalKey] < 0; cursor += 1) {
-    const currentKey = queue[cursor];
+  distances[startKey] = 0;
+  queue[tail++] = startKey;
+  while (head < tail) {
+    const currentKey = queue[head++];
     const col = currentKey % maze.cols;
     const row = Math.floor(currentKey / maze.cols);
-    for (const direction of directions) {
+    for (const direction of MAZE_DIRECTIONS) {
       const nextCol = col + direction.dc;
       const nextRow = row + direction.dr;
       if (nextCol < 0 || nextCol >= maze.cols || nextRow < 0 || nextRow >= maze.rows
         || maze.grid[row][col][direction.wall]) continue;
-      const nextKey = key(nextCol, nextRow);
+      const nextKey = nextRow * maze.cols + nextCol;
       if (parents[nextKey] >= 0) continue;
       parents[nextKey] = currentKey;
-      queue.push(nextKey);
+      distances[nextKey] = distances[currentKey] + 1;
+      queue[tail++] = nextKey;
     }
   }
-  if (parents[goalKey] < 0) return null;
+
+  const field = { parents, distances };
+  fields.set(startKey, field);
+  if (fields.size > ROUTE_FIELD_CACHE_LIMIT) fields.delete(fields.keys().next().value);
+  return field;
+}
+
+function findMazeCellPath(maze, start, goal) {
+  const startKey = start.row * maze.cols + start.col;
+  const goalKey = goal.row * maze.cols + goal.col;
+  if (startKey === goalKey) return [{ col: start.col, row: start.row }];
+  const field = getMazeRouteField(maze, start);
+  if (field.parents[goalKey] < 0) return null;
   const path = [];
-  for (let current = goalKey; current !== startKey; current = parents[current]) {
+  for (let current = goalKey; current !== startKey; current = field.parents[current]) {
     path.push({ col: current % maze.cols, row: Math.floor(current / maze.cols) });
   }
   path.push({ col: start.col, row: start.row });
@@ -1690,6 +1755,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   let lastFrame = 0;
   let frameId = 0;
   let destroyed = false;
+  let isGamePaused = false;
+  let frameFailed = false;
+  let lastRoundMessage = null;
+  let lastRoundMessageClass = null;
+  let lastMatchClockText = null;
+  let lastMatchClockUrgent = null;
   let roundCountdown = 1.5;
   let intermissionTimer = 0;
   let intermissionWinner = null;
@@ -1744,8 +1815,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     resultCard.dataset.resultMode = survivalMode ? 'survival' : soccerMode ? 'soccer' : gameOptions.mode === 'battle' ? 'battle' : 'objective';
     renderResultStats();
     overlay.classList.remove('is-hidden');
-    roundMessage.className = 'tanks-round-message';
-    roundMessage.textContent = '';
+    setRoundMessage('', 'tanks-round-message');
   }
 
   function nextPowerSpawnDelay() {
@@ -1766,8 +1836,27 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   function updateMatchClock() {
     if (!matchClockNode) return;
-    matchClockNode.textContent = formatMatchClock(matchTimeRemaining);
-    matchClockNode.classList.toggle('is-urgent', matchTimeRemaining <= 10);
+    const text = formatMatchClock(matchTimeRemaining);
+    const urgent = matchTimeRemaining <= 10;
+    if (text !== lastMatchClockText) {
+      matchClockNode.textContent = text;
+      lastMatchClockText = text;
+    }
+    if (urgent !== lastMatchClockUrgent) {
+      matchClockNode.classList.toggle('is-urgent', urgent);
+      lastMatchClockUrgent = urgent;
+    }
+  }
+
+  function setRoundMessage(text, className) {
+    if (text !== lastRoundMessage) {
+      roundMessage.textContent = text;
+      lastRoundMessage = text;
+    }
+    if (className !== lastRoundMessageClass) {
+      roundMessage.className = className;
+      lastRoundMessageClass = className;
+    }
   }
 
   function finishObjectiveMatch() {
@@ -2140,12 +2229,16 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     survivalWaveCleared = false;
     eliminationMessage = '';
     eliminationMessageTimer = 0;
-    roundMessage.className = 'tanks-round-message';
-    roundMessage.textContent = '';
+    setRoundMessage('', 'tanks-round-message');
     overlay.classList.add('is-hidden');
     lastFrame = 0;
     keys.clear();
     updateScore();
+    if (frameFailed) {
+      frameFailed = false;
+      isGamePaused = false;
+      frameId = requestAnimationFrame(frame);
+    }
   }
 
   function beginNextSurvivalWave() {
@@ -2505,23 +2598,47 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function routeDistance(fromX, fromY, toX, toY) {
     const start = mazeCellAt(maze, fromX, fromY);
     const goal = mazeCellAt(maze, toX, toY);
-    const path = findMazeCellPath(maze, start, goal);
-    if (!path) return Infinity;
+    const field = getMazeRouteField(maze, start);
+    const distance = field.distances[goal.row * maze.cols + goal.col];
+    if (distance < 0) return Infinity;
     const startX = maze.left + (start.col + .5) * maze.cell;
     const startY = maze.top + (start.row + .5) * maze.cell;
     const goalX = maze.left + (goal.col + .5) * maze.cell;
     const goalY = maze.top + (goal.row + .5) * maze.cell;
-    return (path.length - 1) * maze.cell + Math.hypot(fromX - startX, fromY - startY)
+    return distance * maze.cell + Math.hypot(fromX - startX, fromY - startY)
       + Math.hypot(toX - goalX, toY - goalY);
   }
 
   function routeWaypoint(fromX, fromY, toX, toY) {
-    const path = findMazeCellPath(maze, mazeCellAt(maze, fromX, fromY), mazeCellAt(maze, toX, toY));
-    if (path?.length > 1) {
-      const next = path[1];
-      return { x: maze.left + (next.col + .5) * maze.cell, y: maze.top + (next.row + .5) * maze.cell };
+    const start = mazeCellAt(maze, fromX, fromY);
+    const goal = mazeCellAt(maze, toX, toY);
+    const startKey = start.row * maze.cols + start.col;
+    const goalKey = goal.row * maze.cols + goal.col;
+    if (startKey === goalKey) return { x: toX, y: toY };
+    let cache = mazeWaypointCache.get(maze);
+    if (!cache) {
+      cache = new Map();
+      mazeWaypointCache.set(maze, cache);
     }
-    return { x: toX, y: toY };
+    const cacheKey = `${startKey}:${goalKey}`;
+    if (cache.has(cacheKey)) {
+      const waypoint = cache.get(cacheKey);
+      cache.delete(cacheKey);
+      cache.set(cacheKey, waypoint);
+      return waypoint;
+    }
+    const field = getMazeRouteField(maze, start);
+    let current = goalKey;
+    if (field.parents[current] < 0) return { x: toX, y: toY };
+    while (field.parents[current] !== startKey && field.parents[current] !== current) current = field.parents[current];
+    let waypoint = { x: toX, y: toY };
+    if (field.parents[current] === startKey) {
+      waypoint = { x: maze.left + ((current % maze.cols) + .5) * maze.cell,
+        y: maze.top + (Math.floor(current / maze.cols) + .5) * maze.cell };
+    }
+    cache.set(cacheKey, waypoint);
+    if (cache.size > ROUTE_WAYPOINT_CACHE_LIMIT) cache.delete(cache.keys().next().value);
+    return waypoint;
   }
 
   // Check only the next 1.1 seconds of straight-line projectile travel. This is a
@@ -2600,6 +2717,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function buildBotBulletRiskMap(index) {
+    const brain = tanks[index]?.bot;
+    if (brain?.riskMap && brain.riskMapExpires > simTime) return brain.riskMap;
     const risk = new Uint8Array(maze.cols * maze.rows);
     const firstBullet = Math.max(0, bullets.length - 96);
     for (let bulletIndex = firstBullet; bulletIndex < bullets.length; bulletIndex += 1) {
@@ -2611,6 +2730,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       const cell = mazeCellAt(maze, bullet.x, bullet.y);
       const key = cell.row * maze.cols + cell.col;
       risk[key] = Math.min(9, risk[key] + (bullet.type === 'rocket' ? 2 : 1));
+    }
+    if (brain) {
+      brain.riskMap = risk;
+      brain.riskMapExpires = simTime + .12;
     }
     return risk;
   }
@@ -3244,11 +3367,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       particle.life -= dt;
     });
     particles = particles.filter((particle) => particle.life > 0);
+    if (particles.length > MAX_PARTICLES) particles.splice(0, particles.length - MAX_PARTICLES);
     explosions.forEach((explosion) => { explosion.age += dt; });
     explosions = explosions.filter((explosion) => explosion.age < explosion.life);
   }
 
   function update(dt) {
+    if (isGamePaused || frameFailed) return;
     simTime += dt;
     for (const tank of tanks) {
       if (!tank.speedBoost || simTime < tank.speedUntil) continue;
@@ -3429,48 +3554,48 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     }
     ctx.globalAlpha = 1;
 
-    if (captureMessageTimer > 0) {
-      roundMessage.textContent = captureMessage;
-      roundMessage.className = 'tanks-round-message visible is-capture';
+    if (isGamePaused || frameFailed) {
+      setRoundMessage(frameFailed ? 'GAME PAUSED · RESTART MATCH' : 'PAUSED',
+        'tanks-round-message visible is-result');
+    } else if (captureMessageTimer > 0) {
+      setRoundMessage(captureMessage, 'tanks-round-message visible is-capture');
     } else if (intermissionTimer > 0) {
-      roundMessage.textContent = survivalMode && survivalWaveCleared
+      setRoundMessage(survivalMode && survivalWaveCleared
         ? `WAVE ${survivalWave} CLEAR`
         : mapChangedInIntermission ? 'NEW MAP'
           : intermissionWinner === null ? 'DRAW' : teamMode ? 'TEAM ' + (intermissionWinner + 1) + ' WINS'
-            : 'P' + (intermissionWinner + 1) + ' LAST TANK';
-      roundMessage.className = 'tanks-round-message visible is-result';
+            : 'P' + (intermissionWinner + 1) + ' LAST TANK', 'tanks-round-message visible is-result');
     } else if (roundCountdown > 0 && !matchOver) {
-      roundMessage.textContent = String(Math.ceil(roundCountdown * 2));
-      roundMessage.className = 'tanks-round-message visible is-countdown';
+      setRoundMessage(String(Math.ceil(roundCountdown * 2)), 'tanks-round-message visible is-countdown');
     } else if (eliminationMessageTimer > 0 && !matchOver) {
-      roundMessage.textContent = eliminationMessage;
-      roundMessage.className = 'tanks-round-message visible is-result';
+      setRoundMessage(eliminationMessage, 'tanks-round-message visible is-result');
     } else {
-      roundMessage.textContent = '';
-      roundMessage.className = 'tanks-round-message';
+      setRoundMessage('', 'tanks-round-message');
     }
   }
 
   function frame(now) {
-    if (destroyed) return;
+    if (destroyed || frameFailed) return;
     try {
       // Use real elapsed time (with a pause/resume cap), so larger maps do not slow tanks.
       const dt = lastFrame ? Math.min((now - lastFrame) / 1000, .1) : 0;
       lastFrame = now;
-      if (dt > 0) update(dt);
+      if (!isGamePaused && dt > 0) update(dt);
       render();
     } catch (error) {
-      console.error('Tanks frame recovered from an error:', error);
+      console.error('Tanks game paused after a frame error:', error);
+      frameFailed = true;
+      isGamePaused = true;
+      keys.clear();
+      mouseDown = false;
+      setRoundMessage('GAME PAUSED · RESTART MATCH', 'tanks-round-message visible is-result');
     } finally {
-      if (!destroyed) frameId = requestAnimationFrame(frame);
+      if (!destroyed && !frameFailed) frameId = requestAnimationFrame(frame);
     }
   }
 
   function onKeyDown(event) {
-    const supportedKeys = new Set([
-      ...Object.values(CONTROL_PROFILES).flatMap((profile) => [profile.forward, profile.backward, profile.left, profile.right, ...profile.shoot])
-    ]);
-    if (supportedKeys.has(event.code)) {
+    if (!isGamePaused && !frameFailed && SUPPORTED_KEY_CODES.has(event.code)) {
       event.preventDefault();
       keys.add(event.code);
     }
@@ -3478,6 +3603,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function onKeyUp(event) { keys.delete(event.code); }
   function setMouseTarget(event) {
     const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     mouseTarget = {
       x: Math.max(maze.left, Math.min(maze.left + maze.width, (event.clientX - rect.left) * WIDTH / rect.width)),
       y: Math.max(maze.top, Math.min(maze.top + maze.height, (event.clientY - rect.top) * HEIGHT / rect.height))
@@ -3486,17 +3612,39 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function onPointerMove(event) { setMouseTarget(event); }
   function onPointerDown(event) {
     setMouseTarget(event);
+    if (isGamePaused && !frameFailed) {
+      resumeGame();
+      return;
+    }
     if (event.button !== 0 || !controls.some((profile) => profile.mouse)) return;
     mouseDown = true;
     canvas.setPointerCapture?.(event.pointerId);
   }
   function onPointerUp() { mouseDown = false; }
-  function onBlur() { keys.clear(); mouseDown = false; }
+  function pauseGame() {
+    if (destroyed || frameFailed || isGamePaused) return;
+    isGamePaused = true;
+    keys.clear();
+    mouseDown = false;
+    lastFrame = 0;
+  }
+  function resumeGame() {
+    if (destroyed || frameFailed || document.hidden || !isGamePaused) return;
+    isGamePaused = false;
+    keys.clear();
+    mouseDown = false;
+    lastFrame = 0;
+  }
+  function onBlur() { pauseGame(); }
+  function onFocus() { resumeGame(); }
+  function onVisibilityChange() { if (document.hidden) pauseGame(); else resumeGame(); }
 
   resultButton.addEventListener('click', restartMatch);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
+  window.addEventListener('focus', onFocus);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointerup', onPointerUp);
@@ -3512,6 +3660,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointerup', onPointerUp);

@@ -31,6 +31,7 @@ Requires Node.js 22 or newer and npm.
 
 ```sh
 npm ci
+npm test
 npm start
 ```
 
@@ -40,6 +41,7 @@ The GitHub Actions workflow builds a Windows x64 installer and publishes it to R
 
 ```sh
 npm version <new-version> --no-git-tag-version
+npm test
 git add package.json package-lock.json
 git commit -m "Release <new-version>"
 git tag "v<new-version>"

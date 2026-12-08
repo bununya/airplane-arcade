@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.2
+
+- Fixed rare disconnected tiles in larger objective mazes by opening the mirrored center seams.
+- Cached bot maze routes and short-lived projectile danger maps to reduce repeated work during crowded matches.
+- Capped live visual particles, paused matches when the app loses focus, and stopped the animation loop with a recovery prompt after a frame error.
+- Reduced repeated HUD DOM updates and guarded input handling for hidden canvases.
+- Added automated checks for generated mazes, team spawns, laser range, survival wave sizes, and wall collisions.
+
 ## 1.14.1
 
 - Extended the Tanks laser’s range and matching trajectory preview.

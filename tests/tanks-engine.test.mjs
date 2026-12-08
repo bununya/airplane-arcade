@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
+source = source.replace('export const PALETTES =', 'const PALETTES =');
+source = source.replace(/\nexport \{ startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, CONTROL_PROFILES \};\s*$/, '');
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseSoccerSpawnCells, survivalBotsForWave };\n';
+const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
+const engine = await import(engineUrl);
+
+function assertMazeStructure(maze) {
+  assert.equal(maze.grid.length, maze.rows);
+  assert.ok(maze.grid.every((row) => row.length === maze.cols));
+  for (let row = 0; row < maze.rows; row += 1) {
+    for (let col = 0; col < maze.cols; col += 1) {
+      const cell = maze.grid[row][col];
+      if (col < maze.cols - 1) assert.equal(cell.right, maze.grid[row][col + 1].left);
+      if (row < maze.rows - 1) assert.equal(cell.bottom, maze.grid[row + 1][col].top);
+    }
+  }
+}
+
+test('all map sizes and match-scale layouts generate connected, symmetric mazes', () => {
+  let seed = 101;
+  for (const sizeName of Object.keys(engine.MAP_SIZES)) {
+    for (const players of [2, 8, 25]) {
+      for (const mode of ['battle', 'objective', 'soccer']) {
+        const maze = engine.createMaze(sizeName, seed++, players, mode === 'objective', mode === 'soccer');
+        assertMazeStructure(maze);
+        const start = { col: 0, row: 0 };
+        const field = engine.getMazeRouteField(maze, start);
+        assert.ok([...field.distances].every((distance) => distance >= 0), `${sizeName}/${players}/${mode} disconnected`);
+        assert.equal(engine.getMazeRouteField(maze, start), field, 'route field should be reused for a repeated source cell');
+        const goal = { col: maze.cols - 1, row: maze.rows - 1 };
+        const path = engine.findMazeCellPath(maze, start, goal);
+        assert.ok(path?.length > 1);
+        assert.deepEqual(path[0], start);
+        assert.deepEqual(path.at(-1), goal);
+        for (let index = 1; index < path.length; index += 1) {
+          assert.equal(Math.abs(path[index].col - path[index - 1].col)
+            + Math.abs(path[index].row - path[index - 1].row), 1);
+        }
+      }
+    }
+  }
+});
+
+test('mirrored objective and soccer maps remain connected across varied seeds', () => {
+  for (let seed = 1; seed <= 120; seed += 1) {
+    const sizeName = seed % 2 ? 'classic' : 'large';
+    const players = seed % 3 ? 8 : 25;
+    const soccer = seed % 2 === 0;
+    const maze = engine.createMaze(sizeName, seed * 7919, players, !soccer, soccer);
+    const field = engine.getMazeRouteField(maze, { col: 0, row: 0 });
+    assert.ok([...field.distances].every((distance) => distance >= 0), `${sizeName}/${players}/${seed}`);
+  }
+});
+
+test('player-scaled maps grow while preserving a valid arena size', () => {
+  const small = engine.getMapDimensions('tiny', 2);
+  const crowded = engine.getMapDimensions('tiny', 25);
+  assert.ok(crowded.cols > small.cols);
+  assert.ok(crowded.rows > small.rows);
+  assert.ok(crowded.cols <= 20 && crowded.rows <= 10);
+});
+
+test('soccer and corner-team spawns stay within the maze and form full teams', () => {
+  const maze = engine.createMaze('tiny', 77, 8, true, true);
+  for (const teamSize of [1, 2, 3, 4]) {
+    const soccer = engine.chooseSoccerSpawnCells(maze, teamSize);
+    assert.equal(soccer.length, teamSize * 2);
+    assert.deepEqual(new Set(soccer.map((spawn) => spawn.teamIndex)), new Set([0, 1]));
+    assert.ok(soccer.every((spawn) => spawn.col >= 0 && spawn.col < maze.cols && spawn.row >= 0 && spawn.row < maze.rows));
+  }
+  const teams = engine.chooseGroupedTeamSpawnCells(maze, 4, 3);
+  assert.equal(teams.length, 12);
+  assert.deepEqual([...new Set(teams.map((spawn) => spawn.teamIndex))].sort(), [0, 1, 2, 3]);
+  assert.ok(teams.every((spawn) => spawn.col >= 0 && spawn.col < maze.cols && spawn.row >= 0 && spawn.row < maze.rows));
+});
+
+test('laser preview is bounded to the configured eight-cell range', () => {
+  const maze = engine.createMaze('classic', 421, 4);
+  const tank = { x: maze.left + maze.width / 2, y: maze.top + maze.height / 2, angle: .37, radius: 13 };
+  const path = engine.traceLaserPath(tank, maze);
+  assert.ok(path.length >= 2);
+  assert.ok(engine.laserPathLength(path) <= maze.cell * 8 + 5);
+});
+
+test('survival wave counts follow the configured human team size and cap safely', () => {
+  assert.equal(engine.survivalBotsForWave(1, 1), 2);
+  assert.equal(engine.survivalBotsForWave(2, 1), 3);
+  assert.equal(engine.survivalBotsForWave(1, 2), 2);
+  assert.equal(engine.survivalBotsForWave(2, 2), 4);
+  assert.equal(engine.survivalBotsForWave(20, 3), 24);
+});
+
+test('swept projectile collision detects outer walls before a bullet exits the map', () => {
+  const maze = engine.createMaze('tiny', 910, 2);
+  const bullet = { x: maze.left + maze.cell / 2, y: maze.top + maze.cell / 2, radius: 5 };
+  const hit = engine.findWallHit(bullet, -maze.cell, 0, maze);
+  assert.ok(hit);
+  assert.ok(hit.time >= 0 && hit.time <= 1);
+  assert.equal(hit.nx, 1);
+});

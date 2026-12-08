@@ -1,7 +1,8 @@
-Tanks 2.0.1 adds Soccer and refines the match setup and score displays.
+Tanks 2.0.2 improves crowded-match stability and bot navigation.
 
-- Added local Soccer matches with two teams, configurable team sizes from 1v1 to 4v4, bots, goals, and a rolling ball.
-- Simplified match results and removed redundant time slider endpoint labels.
-- Improved King of the Hill bot target choices and team colors in larger team matches.
+- Fixed rare disconnected maze sections in large objective arenas.
+- Reduced repeated pathfinding and projectile danger work for bots.
+- Added safe pause-on-focus-loss behavior, particle limits, and recoverable game-loop errors.
+- Added automated engine regression checks for maze connectivity, spawns, laser range, and collision.
 
 The Windows x64 installer checks for updates automatically. You can view download progress in Settings and restart when ready to install.
