@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.0
+
+- Flag Capture is now a focused 1v1 mode: steal the opposing flag and return it to your base. A bot fills the opponent slot for solo players.
+- Added separate team-colored home flags, flag-run bot priorities, safe open base pockets, and automatic flag returns when a carrier is eliminated.
+- Soul Hunter now keeps each player's spawn flag clear, trails soul ghosts behind the tank, and displays carried soul counts overhead. Each carried soul reduces movement speed by 5%.
+- Gladiator shows subtle floating +5 score particles, and objective team bases have more room around their spawns.
+- Removed the persistent mode/status line from matches while keeping the timer for timed modes.
+- Rebuilt match results as colored player cards with tank art, score, kills, deaths, time, and mode stats.
+- Added a creator credit in Settings.
+
 ## 2.0.9
 
 - Added Soul Hunter, a timed free-for-all or Duos mode with carried souls, kill transfers, respawns, colored home flags, and banked-point scoring.

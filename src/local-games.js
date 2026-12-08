@@ -99,11 +99,13 @@ function isTimedMode() {
 }
 
 function currentTeamCount() {
+  if (selectedTanksMode === 'ctf') return 2;
   return teamCount;
 }
 
 function currentTeamSize() {
   if (selectedTanksMode === 'battle') return battleTeamSize;
+  if (selectedTanksMode === 'ctf') return 1;
   if (isObjectiveMode()) return objectiveTeamSize;
   if (selectedTanksMode === 'soul') return soulTeamSize;
   return 0;
@@ -121,6 +123,7 @@ function formatDuration(seconds) {
 
 function maxHumanPlayers() {
   if (selectedTanksMode === 'survival') return 3;
+  if (selectedTanksMode === 'ctf') return 2;
   if (selectedTanksMode === 'soul' && currentTeamSize() === 2) return 2;
   const size = currentTeamSize();
   if (!size || size === 1) return 3;
@@ -130,6 +133,10 @@ function maxHumanPlayers() {
 function botLimits() {
   const size = currentTeamSize();
   if (selectedTanksMode === 'survival') return { min: 0, max: 0 };
+  if (selectedTanksMode === 'ctf') {
+    const max = Math.max(0, 2 - selectedTanksPlayerCount);
+    return { min: selectedTanksPlayerCount === 1 ? 1 : 0, max };
+  }
   if (!size) return { min: selectedTanksPlayerCount === 1 ? 1 : 0, max: 24 };
   const max = Math.min(24, currentTeamCount() * size - selectedTanksPlayerCount);
   const min = Math.max(0, size + 1 - selectedTanksPlayerCount);
@@ -138,6 +145,7 @@ function botLimits() {
 
 function defaultBotCount() {
   if (selectedTanksMode === 'survival') return 0;
+  if (selectedTanksMode === 'ctf') return Math.max(0, 2 - selectedTanksPlayerCount);
   const size = currentTeamSize();
   if (!size) return selectedTanksPlayerCount === 1 ? 1 : 0;
   return Math.min(24, currentTeamCount() * size - selectedTanksPlayerCount);
@@ -180,7 +188,7 @@ function modeCopy() {
   };
   if (selectedTanksMode === 'ctf') return {
     eyebrow: 'FLAG CAPTURE',
-    description: 'Carry the center flag to your marked base for 50 points. Takedowns are worth 5.'
+    description: 'Steal the other player’s flag and return it to your base to score.'
   };
   if (selectedTanksMode === 'soul') return {
     eyebrow: soulTeamSize === 2 ? 'SOUL HUNTER · DUOS' : 'SOUL HUNTER · FREE FOR ALL',
@@ -211,6 +219,8 @@ function refreshModeCopy() {
     ? 'Free-for-all. Add up to 24 bots.'
     : selectedTanksMode === 'soul' && currentTeamSize() === 2
       ? `${currentTeamCount()} teams of 2 · Bots fill open slots.`
+    : selectedTanksMode === 'ctf'
+      ? 'Two opposing players · bots fill an open side.'
     : isObjectiveMode()
       ? `${currentTeamCount()} ${currentTeamSize() === 1 ? 'solo teams' : `teams of ${currentTeamSize()}`} · Bots fill open slots.`
       : `${currentTeamCount()} teams of ${currentTeamSize()} · Bots fill open slots.`;
@@ -227,7 +237,7 @@ function refreshModeCopy() {
 
 function refreshFormatOptions() {
   const battle = selectedTanksMode === 'battle';
-  $('modeFormatSetting').classList.toggle('is-hidden', selectedTanksMode === 'survival');
+  $('modeFormatSetting').classList.toggle('is-hidden', selectedTanksMode === 'survival' || selectedTanksMode === 'ctf');
   $('battleRoundsSetting').classList.toggle('is-hidden', !battle);
   $('objectiveTimerSetting').classList.toggle('is-hidden', !isTimedMode());
   $('objectiveMatchDuration').value = String(objectiveMatchDuration);
