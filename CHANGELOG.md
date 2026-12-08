@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.2
+
+- Soul Hunter's four-team Duos and Trios now spawn around a centered square, with open pockets and equal spacing between each team's base.
+
 ## 2.1.1
 
 - Updated the repository description, package metadata, and license credit to match the current Tanks game and its creator.
