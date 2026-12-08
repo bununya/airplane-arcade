@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#fff"/>
+  <g fill="#050505">
+    <!-- Flat cannon and compact raised turret -->
+    <path d="M241 200h205v23H241z"/>
+    <path d="M194 183c0-14 11-25 25-25h58c17 0 30 13 30 30v17h30v21H174v-20c0-12 8-21 20-23Z"/>
+    <!-- Track belt, low hull, and four white openings -->
+    <path d="M116 227h285c38 0 68 30 68 68v12c0 38-30 68-68 68H124c-43 0-77-34-77-77 0-38 30-69 69-71Z"/>
+    <path d="M91 237c6-18 23-30 44-30h255c22 0 41 12 51 30H91Z"/>
+    <circle cx="143" cy="308" r="23" fill="#fff"/>
+    <circle cx="218" cy="308" r="23" fill="#fff"/>
+    <circle cx="293" cy="308" r="23" fill="#fff"/>
+    <circle cx="368" cy="308" r="23" fill="#fff"/>
+  </g>
+</svg>

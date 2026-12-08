@@ -3,6 +3,9 @@ const { autoUpdater } = require('electron-updater');
 const fs = require('node:fs');
 const path = require('node:path');
 
+app.setName('Tanks');
+// Keep the pre-rebrand profile folder so local records and update state survive v2.
+app.setPath('userData', path.join(app.getPath('appData'), 'airplane-arcade'));
 const updatesSupported = app.isPackaged && process.platform === 'win32';
 let updateState = {
   supported: updatesSupported,
@@ -18,7 +21,7 @@ let updateState = {
 
 function logRuntimeEvent(name, details = {}) {
   try {
-    const logPath = path.join(app.getPath('userData'), 'airplane-runtime.log');
+    const logPath = path.join(app.getPath('userData'), 'tanks-runtime.log');
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
     fs.appendFileSync(logPath, `${new Date().toISOString()} ${name} ${JSON.stringify(details)}\n`);
   } catch {}
@@ -29,7 +32,7 @@ function publishUpdateState(changes = {}) {
   const state = { ...updateState };
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send('airplane:update-state', state);
+      window.webContents.send('tanks:update-state', state);
     }
   }
   return state;
@@ -95,8 +98,8 @@ function setupAutoUpdates() {
   setInterval(checkForUpdates, 4 * 60 * 60 * 1000).unref();
 }
 
-ipcMain.handle('airplane:get-update-state', () => ({ ...updateState, currentVersion: app.getVersion() }));
-ipcMain.handle('airplane:check-for-updates', async () => {
+ipcMain.handle('tanks:get-update-state', () => ({ ...updateState, currentVersion: app.getVersion() }));
+ipcMain.handle('tanks:check-for-updates', async () => {
   if (!updatesSupported) return { ...updateState, currentVersion: app.getVersion() };
   if (['checking', 'downloading', 'ready', 'installing'].includes(updateState.status)) return { ...updateState };
   publishUpdateState({ status: 'checking', errorMessage: '' });
@@ -108,7 +111,7 @@ ipcMain.handle('airplane:check-for-updates', async () => {
   }
   return { ...updateState };
 });
-ipcMain.handle('airplane:install-update', () => {
+ipcMain.handle('tanks:install-update', () => {
   if (!updatesSupported || updateState.status !== 'ready') return { ...updateState };
   publishUpdateState({ status: 'installing' });
   autoUpdater.quitAndInstall(false, true);
@@ -121,10 +124,10 @@ function createWindow() {
     height: 960,
     minWidth: 980,
     minHeight: 700,
-    title: 'Airplane',
+    title: 'Tanks',
     backgroundColor: '#212121',
     autoHideMenuBar: true,
-    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'airplane.ico' : 'airplane.png'),
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'tanks.ico' : 'tanks.png'),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -159,7 +162,7 @@ function createWindow() {
   window.loadFile(path.join(__dirname, 'src', 'index.html'));
 }
 
-ipcMain.on('airplane:set-fullscreen', (event, enabled) => {
+ipcMain.on('tanks:set-fullscreen', (event, enabled) => {
   const window = BrowserWindow.fromWebContents(event.sender);
   if (window && !window.isDestroyed()) window.setFullScreen(Boolean(enabled));
 });

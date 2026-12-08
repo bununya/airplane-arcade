@@ -1,34 +1,29 @@
-# Airplane
+# Tanks
 
-Airplane is a local arcade collection for playing together on one computer. It brings quick party rounds and maze battles into a clean, keyboard-friendly Windows app.
+Tanks is a local arcade game for playing together on one computer. Choose a mode, set the player and bot counts, and jump straight into a match.
 
-## Games
+## Modes
 
-### Timebomb
+- **Battle:** Free-for-all, Duos (four teams of two), or Trios (four teams of three). Be the last tank or team standing to earn a point. Battle supports up to 24 bots.
+- **Survival:** Keep your human team alive through increasingly difficult waves. Survival bots are blue, and personal-best waves and takedowns stay saved between sessions and updates.
+- **King of the Hill:** Choose Solo or Duos across four teams. Respawn after being eliminated; hold the yellow crown zone for 5 points per second and earn 5 points for a takedown.
+- **Capture the Flag:** Choose Solo or Duos across four teams. Teams respawn at marked colored bases. Take the center flag back to your base for 50 points; takedowns are worth 5.
 
-Pass the bomb by touching the other player before the timer runs out. Choose Flats, Ice, or Lava, adjust the timer, and play consecutive rounds. On Lava, checker tiles fade to reveal dangerous ground beneath them.
+Both objective modes show team scores along the bottom, put the teams in separate corners, and open a wide area in the center for the objective. Pick the number of local players and bots before each match. Human controls and colors can be selected in setup.
 
-### Tanks
+## Get Tanks for Windows
 
-Drive through a changing gray maze, ricochet shots off walls, and be the last tank standing. Battle supports up to 24 bots, and Survival starts with at least two bots before growing tougher each wave. Teams has Duos (four teams of two) and Trios (four teams of three); choose one to three local teammates and bots fill any open spots on your team. Bot teammates coordinate attacks, teammates cannot damage each other, and groups spawn together in evenly spaced corners. Matches with more than eight players give bots blue tanks while human players keep their selected colors. Shields are passive; Rapid Fire lasts 12 shots, and other weapons take priority. Persistent P1/P2/P3 markers identify human players in every mode. The Tiny maze scales with the number of players, and Tanks has seven kinds of power-ups.
+Download **Tanks Windows x64 Setup** from [GitHub Releases](https://github.com/bununya/tanks/releases/latest), run the installer, and launch Tanks from the Start menu or desktop shortcut.
 
-### Golf
-
-Play an endless run over randomly generated 2D side-view holes with sharp, angular grassy terrain. Courses rotate through three scenic palettes, and the hills and wind grow tougher as you advance. Every hole has a flat landing area and a square, deep cup near the end. Drag back from anywhere on screen and release to shoot; a live power meter and solid direction arrow help you aim, while horizontal wind affects the ball. Slope-aware rolling and speed-sensitive cup physics reward controlled shots. You get three shots per hole: score three points in one shot, two in two shots, or one in three. A missed hole ends the run, and your best score stays saved between sessions and updates.
-
-## Get Airplane for Windows
-
-Download the latest **Airplane Windows x64 Setup** from [GitHub Releases](https://github.com/bununya/airplane-arcade/releases/latest), run the installer, and launch Airplane from the Start menu or desktop shortcut.
-
-Installed copies check GitHub Releases when they open, download stable updates in the background, and install them when Airplane closes. The earlier portable EXE cannot update itself; install the Setup package once to move to the automatic update channel.
+The installed Windows version checks GitHub Releases automatically and downloads stable updates in the background. Open **Settings** to view the version and download progress; choose **Restart and install** when ready. The portable build does not support automatic updates.
 
 ## Controls
 
-For Timebomb, Player 1 uses WASD and Player 2 uses the arrow keys.
+Choose unique controls in setup:
 
-For Tanks, choose unique controls for each player in setup: WASD to move and Q, Left Shift, R, or Alt to fire, arrow keys to move and Space to fire, or mouse steering with click to fire. The WASD setup option remains labeled “WASD + Q.”
-
-For Golf, drag backward from anywhere on the screen and release to take a shot.
+- **WASD + Q:** W/S drive, A/D turn, Q fires. Left Shift, R, and Alt also fire.
+- **Arrows + Space:** Arrow keys drive and turn; Space fires.
+- **Mouse + Click:** Tank steers toward the pointer; click fires.
 
 ## Run from source
 
@@ -39,9 +34,9 @@ npm ci
 npm start
 ```
 
-## Build and publish a release
+## Build and publish a Windows release
 
-Windows installers are built by GitHub Actions when a `v*` version tag is pushed. The workflow publishes the installer and update metadata to the matching GitHub Release.
+The GitHub Actions workflow builds a Windows x64 installer and publishes it to Releases when a `v*` version tag is pushed.
 
 ```sh
 npm version <new-version> --no-git-tag-version
@@ -51,7 +46,7 @@ git tag "v<new-version>"
 git push origin main --tags
 ```
 
-To build the NSIS installer locally on Windows, run `npm run dist:win`. The portable package remains available with `npm run dist:win:portable`, but it does not support automatic updates.
+To build the NSIS installer on Windows, run `npm run dist:win`. A portable package can be created with `npm run dist:win:portable`.
 
 ## License
 

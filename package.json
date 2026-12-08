@@ -1,13 +1,13 @@
 {
-  "name": "airplane-arcade",
-  "version": "1.14.1",
-  "description": "A local Windows arcade collection with Timebomb, Tanks, co-op Survival, and endless Golf.",
+  "name": "tanks-arcade",
+  "version": "2.0.0",
+  "description": "A local Windows tank arcade with free-for-all, team battles, Survival, King of the Hill, and Capture the Flag.",
   "main": "main.js",
-  "author": "Airplane",
+  "author": "Bununya",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/bununya/airplane-arcade.git"
+    "url": "https://github.com/bununya/tanks.git"
   },
   "scripts": {
     "start": "electron .",
@@ -21,7 +21,7 @@
   },
   "build": {
     "appId": "com.airplane.arcade",
-    "productName": "Airplane",
+    "productName": "Tanks",
     "compression": "normal",
     "directories": {
       "output": "release"
@@ -29,16 +29,18 @@
     "files": [
       "main.js",
       "preload.js",
-      "assets/**/*",
+      "assets/tanks.svg",
+      "assets/tanks.png",
+      "assets/tanks.ico",
       "src/**/*",
       "package.json"
     ],
     "win": {
-      "icon": "assets/airplane.ico",
+      "icon": "assets/tanks.ico",
       "target": [
         "nsis"
       ],
-      "artifactName": "Airplane-${version}-Windows-x64-Setup.${ext}"
+      "artifactName": "Tanks-${version}-Windows-x64-Setup.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -46,12 +48,12 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Airplane"
+      "shortcutName": "Tanks"
     },
     "publish": {
       "provider": "github",
       "owner": "bununya",
-      "repo": "airplane-arcade",
+      "repo": "tanks",
       "releaseType": "release"
     }
   },

@@ -1,13 +1,13 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('airplane', {
-  setFullscreen: (enabled) => ipcRenderer.send('airplane:set-fullscreen', Boolean(enabled)),
-  getUpdateState: () => ipcRenderer.invoke('airplane:get-update-state'),
-  checkForUpdates: () => ipcRenderer.invoke('airplane:check-for-updates'),
-  restartAndInstall: () => ipcRenderer.invoke('airplane:install-update'),
+contextBridge.exposeInMainWorld('tanks', {
+  setFullscreen: (enabled) => ipcRenderer.send('tanks:set-fullscreen', Boolean(enabled)),
+  getUpdateState: () => ipcRenderer.invoke('tanks:get-update-state'),
+  checkForUpdates: () => ipcRenderer.invoke('tanks:check-for-updates'),
+  restartAndInstall: () => ipcRenderer.invoke('tanks:install-update'),
   onUpdateState: (callback) => {
     const listener = (_event, state) => callback(state);
-    ipcRenderer.on('airplane:update-state', listener);
-    return () => ipcRenderer.removeListener('airplane:update-state', listener);
+    ipcRenderer.on('tanks:update-state', listener);
+    return () => ipcRenderer.removeListener('tanks:update-state', listener);
   }
 });
