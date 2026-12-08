@@ -34,16 +34,19 @@ async function startMode(mode) {
   assert.equal(pausedLabel, 'PAUSE', `${mode}: pause button starts in its ready state`);
   await evaluate("document.getElementById('otherPause').click()");
   await waitFor("document.getElementById('otherPause').textContent === 'RESUME'");
-  await waitFor("document.querySelector('.tanks-round-message').textContent.includes('PAUSED')");
-  const pauseMessage = await evaluate("document.querySelector('.tanks-round-message').textContent");
-  assert.match(pauseMessage, /PAUSED/, `${mode}: manual pause message is visible`);
-  await evaluate("document.getElementById('otherPause').click()");
+  const pauseChoices = await evaluate(`({
+    visible: !document.querySelector('.tanks-pause-overlay').classList.contains('is-hidden'),
+    continue: document.querySelector('.tanks-pause-continue').textContent,
+    menu: document.querySelector('.tanks-pause-menu').textContent
+  })`);
+  assert.equal(pauseChoices.visible, true, `${mode}: pause menu is visible`);
+  assert.equal(pauseChoices.continue, 'CONTINUE', `${mode}: pause menu can resume`);
+  assert.equal(pauseChoices.menu, 'BACK TO MODES', `${mode}: pause menu can exit`);
+  await evaluate("document.querySelector('.tanks-pause-continue').click()");
   await waitFor("document.getElementById('otherPause').textContent === 'PAUSE'");
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
   await waitFor("document.getElementById('otherPause').textContent === 'RESUME'");
-  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
-  await waitFor("document.getElementById('otherPause').textContent === 'PAUSE'");
-  await evaluate("document.getElementById('otherBack').click()");
+  await evaluate("document.querySelector('.tanks-pause-menu').click()");
   await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
 }
 

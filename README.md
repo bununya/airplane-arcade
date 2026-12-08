@@ -8,9 +8,9 @@ Tanks is a local arcade game for playing together on one computer. Choose a mode
 - **Survival:** Keep your human team alive through increasingly difficult waves. Survival bots are blue, and personal-best waves and takedowns stay saved between sessions and updates.
 - **King of the Hill:** Choose Solo or Duos across four teams. Respawn after being eliminated; hold the yellow crown zone for 5 points per second and earn 5 points for a takedown.
 - **Capture the Flag:** Choose Solo or Duos across four teams. Teams respawn at marked colored bases. Take the center flag back to your base for 50 points; takedowns are worth 5.
-- **Soccer:** Score goals with the oversized ball. Bots attack, defend, and aim their shots toward the opposing goal.
+- **Soccer:** Score goals with the oversized rolling ball. Bots hold their goal line, defend attackers, and play toward the opposing goal.
 
-Both objective modes show team scores along the bottom, put the teams in separate corners, and open a wide area in the center for the objective. Pick the number of local players and bots before each match. Human controls and colors can be selected in setup. Bots always use their hardest behavior. Match setup settings are saved between launches. Pause with the in-game button or Escape; sound effects can be muted or adjusted in Settings.
+Both objective modes show team scores along the bottom, put the teams in separate corners, and open a wide area in the center for the objective. Pick the number of local players and bots before each match. Human controls and colors can be selected in setup. Bots always use their hardest behavior. Match setup settings are saved between launches. Pause with the in-game button or Escape to continue playing or return to modes; sound effects can be muted or adjusted in Settings.
 
 ## Get Tanks for Windows
 

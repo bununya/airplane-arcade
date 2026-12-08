@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.7
+
+- Pausing now opens a clear Continue or Back to Modes menu.
+- Match results use a cleaner winner header, color-highlight the winner, and sort final standings by the mode's score.
+- Soccer goalkeepers now keep the first bot on each full team at the mouth of its own goal and track the ball across the opening. They aim at nearby attackers without leaving the goal line to chase them.
+- Rebuilt the soccer ball's panel rendering as a rotating sphere, with its surface rolling around the ball's movement axis.
+- Added regression checks for fixed Soccer goalkeeper roles, rolling sphere projection, and pause menu actions.
+
 ## 2.0.6
 
 - Removed the bot difficulty selector; bots now always use the Hard behavior settings.
