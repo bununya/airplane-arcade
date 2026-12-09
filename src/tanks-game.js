@@ -37,13 +37,30 @@ function botPowerupPriority(type, tank = {}) {
   return queued.includes(type) ? base * .2 : base;
 }
 
-function shotTimingFor(power, cooldown, reloadSpeed = 1, shotCooldownEnabled = true) {
-  const reloadMultiplier = Math.max(.5, Math.min(2, Number(reloadSpeed) || 1));
+function shotTimingFor(power, cooldown, reloadSeconds = RELOAD_SECONDS, shotCooldownEnabled = true) {
+  const reloadDuration = Math.max(.1, Math.min(5, Number(reloadSeconds) || RELOAD_SECONDS));
   const speedMultiplier = power === 'rapid' ? 2 : 1;
   return {
     shotCooldown: shotCooldownEnabled ? cooldown / speedMultiplier : 0,
-    reloadSeconds: RELOAD_SECONDS / reloadMultiplier / speedMultiplier
+    reloadSeconds: reloadDuration / speedMultiplier
   };
+}
+
+function awardTeamPoints(scores, matchStats, teamIndex, points, playerIndex = null) {
+  if (!Number.isInteger(teamIndex) || teamIndex < 0 || teamIndex >= scores.length || !Number.isFinite(points)) return false;
+  scores[teamIndex] += points;
+  if (Number.isInteger(playerIndex) && matchStats[playerIndex]) {
+    matchStats[playerIndex].points = (matchStats[playerIndex].points || 0) + points;
+  }
+  return true;
+}
+
+function playerResultCardScore(stats, mode) {
+  if (mode === 'ctf' || mode === 'hill') return { value: stats.points || 0, label: 'POINTS' };
+  if (mode === 'soul') return { value: stats.soulsBanked || 0, label: 'BANKED' };
+  if (mode === 'survival') return { value: stats.kills || 0, label: 'KILLS' };
+  if (mode === 'soccer') return { value: stats.goals || 0, label: 'GOALS' };
+  return { value: stats.roundsWon || 0, label: 'ROUNDS' };
 }
 
 function soccerBotRole(botSlot, teamSize) {
@@ -1716,7 +1733,7 @@ function aimAtNearbyPlayer(tank, player, tanks) {
 }
 
 function fire(tank, player, bullets, simTime, tanks, maze, settings = {}) {
-  const reloadSpeedMultiplier = Math.max(.5, Math.min(2, Number(settings.bulletReloadSpeed) || 1));
+  const reloadSeconds = Math.max(.1, Math.min(5, Number(settings.reloadSeconds) || RELOAD_SECONDS));
   const shotCooldownEnabled = settings.shotCooldownEnabled !== false;
   if (tank.reloadTimer > 0 || tank.ammo <= 0) return;
   const power = tank.power;
@@ -1733,7 +1750,7 @@ function fire(tank, player, bullets, simTime, tanks, maze, settings = {}) {
     activateQueuedPower(tank);
   };
   const finishShot = (cooldown) => {
-    const timing = shotTimingFor(power, cooldown, reloadSpeedMultiplier, shotCooldownEnabled);
+    const timing = shotTimingFor(power, cooldown, reloadSeconds, shotCooldownEnabled);
     tank.ammo = Math.max(0, tank.ammo - 1);
     tank.cooldown = timing.shotCooldown;
     if (tank.ammo === 0) tank.reloadTimer = timing.reloadSeconds;
@@ -1912,7 +1929,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const objectiveMode = gameOptions.mode === 'hill' || gameOptions.mode === 'ctf';
   const soulMode = gameOptions.mode === 'soul';
   const timedMode = objectiveMode || soulMode;
-  const reloadSpeedMultiplier = Math.max(.5, Math.min(2, Number(gameOptions.bulletReloadSpeed) || 1));
+  const reloadSeconds = Math.max(.1, Math.min(5, Number(gameOptions.reloadSeconds) || RELOAD_SECONDS));
   const shotCooldownEnabled = gameOptions.shotCooldownEnabled !== false;
   const botTuning = BOT_TUNING;
   const playSound = typeof gameOptions.playSound === 'function' ? gameOptions.playSound : () => {};
@@ -2050,11 +2067,11 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     '<div class="tanks-stage">',
     '<canvas class="tanks-canvas" width="1200" height="600" aria-label="Local tank maze match"></canvas>',
     '<div class="tanks-round-message" aria-live="polite"></div>',
-    '<div class="tanks-pause-overlay is-hidden" aria-live="polite"><div class="tanks-pause-card"><span class="tanks-pause-kicker">MATCH PAUSED</span><strong>Paused</strong><div class="tanks-pause-actions"><button class="tanks-pause-continue" type="button">CONTINUE</button><button class="tanks-pause-menu" type="button">BACK TO MODES</button></div></div></div>',
+    '<div class="tanks-pause-overlay is-hidden" aria-live="polite"><div class="tanks-pause-card"><span class="tanks-pause-kicker">MATCH PAUSED</span><strong>Paused</strong><div class="tanks-pause-actions"><button class="tanks-pause-continue" type="button">CONTINUE</button><button class="tanks-pause-menu" type="button">BACK TO HOME</button></div></div></div>',
     '<div class="tanks-overlay is-hidden" aria-live="polite"><div class="tanks-overlay-card">',
     '<div class="tanks-result-hero"><span class="tanks-result-emblem" aria-hidden="true">✦</span><div class="tanks-result-heading"><span class="tanks-result-kicker">MATCH COMPLETE</span><strong class="tanks-result-title"></strong><span class="tanks-result-score"></span></div></div>',
     '<div class="tanks-result-stats"></div>',
-    '<div class="tanks-result-actions"><button class="play-button tanks-result-menu-button" type="button">BACK TO MODES</button><button class="play-button tanks-result-button" type="button">PLAY AGAIN</button></div>',
+    '<div class="tanks-result-actions"><button class="play-button tanks-result-menu-button" type="button">BACK TO HOME</button><button class="play-button tanks-result-button" type="button">PLAY AGAIN</button></div>',
     '</div></div></div>',
     '<footer class="tanks-hud">',
     `<div class="tanks-hud-topline">${timedMode ? '<time class="tanks-match-clock" aria-label="Time remaining">3:00</time>' : ''}</div>`,
@@ -2094,7 +2111,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   let explosions = [];
   const teamAttackOrders = new Map();
   let scores = survivalMode ? [0] : Array(teamMode ? teamCount : playerCount).fill(0);
-  let matchStats = Array.from({ length: playerCount }, () => ({ kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 }));
+  let matchStats = Array.from({ length: playerCount }, () => ({ points: 0, kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 }));
   let survivalWave = 1;
   let survivalKills = 0;
   let mapWinsOnLayout = 0;
@@ -2123,12 +2140,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   function ensureMatchStats() {
     while (matchStats.length < playerCount) {
-      matchStats.push({ kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 });
+      matchStats.push({ points: 0, kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 });
     }
   }
 
   function resetMatchStats() {
-    matchStats = Array.from({ length: playerCount }, () => ({ kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 }));
+    matchStats = Array.from({ length: playerCount }, () => ({ points: 0, kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 }));
   }
 
   function formatStatsTime(seconds) {
@@ -2139,38 +2156,46 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function renderResultStats(leader = null) {
     ensureMatchStats();
     const entries = resultEntriesForMatch(tanks, survivalMode);
-    const rankingValue = ({ tank, index }) => soccerMode ? matchStats[index]?.goals || 0
-      : survivalMode ? matchStats[index]?.kills || 0
-        : scores[teamMode ? tank.teamIndex : index] || 0;
+    const rankingValue = ({ index }) => playerResultCardScore(matchStats[index] || {}, gameOptions.mode).value;
     entries.sort((a, b) => rankingValue(b) - rankingValue(a)
       || (matchStats[b.index]?.kills || 0) - (matchStats[a.index]?.kills || 0)
       || (matchStats[a.index]?.deaths || 0) - (matchStats[b.index]?.deaths || 0));
     resultStats.innerHTML = `<div class="tanks-stats-heading">FINAL LINEUP</div><div class="tanks-final-grid">${entries.map(({ tank, index }, place) => {
       const palette = PALETTES[tank.paletteIndex] || PALETTES[0];
       const label = tank.isBot ? `BOT ${index - humanPlayerCount + 1}` : `PLAYER ${index + 1}`;
-      const stats = matchStats[index] || { kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 };
-      const scoreValue = survivalMode ? survivalWave : soccerMode ? stats.goals
-        : scores[teamMode ? tank.teamIndex : index] ?? 0;
-      const scoreLabel = survivalMode ? 'WAVE' : soulMode ? 'BANKED' : soccerMode ? 'GOALS' : 'SCORE';
+      const stats = matchStats[index] || { points: 0, kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 };
+      const personalScore = playerResultCardScore(stats, gameOptions.mode);
+      const scoreValue = personalScore.value;
+      const scoreLabel = personalScore.label;
       const isWinner = Boolean(leader && (leader.teamIndex !== undefined
         ? tank.teamIndex === leader.teamIndex : index === leader.playerIndex));
-      const extra = gameOptions.mode === 'ctf' ? ['CAPTURES', stats.flagsCaptured]
-        : soulMode ? ['BANKED', stats.soulsBanked || 0]
-          : gameOptions.mode === 'hill' ? ['HILL', formatStatsTime(stats.hillSeconds)]
-            : ['ROUNDS', stats.roundsWon];
+      const metrics = gameOptions.mode === 'ctf' ? [['CAPTURES', stats.flagsCaptured], ['KILLS', stats.kills]]
+        : soulMode ? [['KILLS', stats.kills], ['DEATHS', stats.deaths]]
+          : gameOptions.mode === 'hill' ? [['HILL', formatStatsTime(stats.hillSeconds)], ['KILLS', stats.kills]]
+            : survivalMode ? [['DEATHS', stats.deaths], ['TIME', formatStatsTime(stats.aliveSeconds)]]
+              : [['KILLS', stats.kills], ['DEATHS', stats.deaths]];
       return `<article class="tanks-final-card ${isWinner ? 'is-winner' : ''}" style="--tank-color:${palette.base};--tank-light:${palette.light};--tank-dark:${palette.dark}" aria-label="${label}, ${scoreLabel} ${scoreValue}, ${stats.kills} kills">
         <div class="tanks-final-rank">${isWinner ? '★ WINNER' : `#${place + 1}`}</div>
-        <svg class="tanks-final-tank" viewBox="0 0 96 66" aria-hidden="true">
-          <path d="M8 14h64a10 10 0 0 1 10 10v27a8 8 0 0 1-8 8H10a8 8 0 0 1-8-8V24A10 10 0 0 1 8 14Z" fill="#292a2d" stroke="#101113" stroke-width="3"/>
-          <path d="M14 20h56v7H14zm0 24h56v7H14z" fill="#66696d"/>
-          <path d="M19 21h36a8 8 0 0 1 8 8v13H17V29a8 8 0 0 1 2-8Z" fill="var(--tank-color)" stroke="#111" stroke-width="2.5"/>
-          <path d="M43 27h43v8H43z" fill="var(--tank-dark)" stroke="#111" stroke-width="2.5"/>
-          <circle cx="36" cy="34" r="11" fill="var(--tank-color)" stroke="#111" stroke-width="2.5"/>
-          <path d="M30 28a8 8 0 0 1 8-1" fill="none" stroke="var(--tank-light)" stroke-width="3" stroke-linecap="round"/>
+        <svg class="tanks-final-tank" viewBox="0 0 112 70" aria-hidden="true">
+          <rect x="7" y="5" width="68" height="60" rx="17" fill="#17181a" stroke="#090a0b" stroke-width="2.5"/>
+          <path d="M16 8h50a4 4 0 0 1 4 4v5H12v-5a4 4 0 0 1 4-4Zm0 45h54v5a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4v-5Z" fill="#55585c" stroke="#0e0f10" stroke-width="1.5"/>
+          <g fill="#929599" stroke="#252629" stroke-width="1">
+            <circle cx="18" cy="12.5" r="3.2"/><circle cx="29" cy="12.5" r="3.2"/><circle cx="40" cy="12.5" r="3.2"/><circle cx="51" cy="12.5" r="3.2"/><circle cx="62" cy="12.5" r="3.2"/>
+            <circle cx="18" cy="57.5" r="3.2"/><circle cx="29" cy="57.5" r="3.2"/><circle cx="40" cy="57.5" r="3.2"/><circle cx="51" cy="57.5" r="3.2"/><circle cx="62" cy="57.5" r="3.2"/>
+          </g>
+          <rect x="13" y="17" width="54" height="36" rx="9" fill="#303236" stroke="#111214" stroke-width="2"/>
+          <path d="M19 20h12v30H19z" fill="var(--tank-color)" opacity=".82"/>
+          <path d="M57 20h6v30h-6z" fill="var(--tank-dark)"/>
+          <rect x="43" y="29" width="58" height="12" rx="4" fill="#222326" stroke="#101113" stroke-width="2"/>
+          <rect x="85" y="31" width="13" height="8" rx="2" fill="var(--tank-color)" stroke="#101113" stroke-width="1.5"/>
+          <circle cx="39" cy="35" r="17" fill="var(--tank-dark)" stroke="#101113" stroke-width="2.5"/>
+          <circle cx="39" cy="35" r="12.5" fill="var(--tank-color)" stroke="var(--tank-light)" stroke-width="1.5"/>
+          <path d="M33 29a9 9 0 0 1 10-3" fill="none" stroke="#ffffff9c" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="39" cy="35" r="3" fill="var(--tank-light)" opacity=".9"/>
         </svg>
         <div class="tanks-final-player">${label}</div>
         <div class="tanks-final-score-label">${scoreLabel}</div><strong class="tanks-final-score">${scoreValue}</strong>
-        <div class="tanks-final-metrics"><span><small>KILLS</small><b>${stats.kills}</b></span><span><small>${extra[0]}</small><b>${extra[1]}</b></span></div>
+        <div class="tanks-final-metrics">${metrics.map(([label, value]) => `<span><small>${label}</small><b>${value}</b></span>`).join('')}</div>
       </article>`;
     }).join('')}</div>`;
   }
@@ -2197,9 +2222,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     return randomBetween(POWERUP_MIN_GAP * rate, POWERUP_MAX_GAP * rate);
   }
 
-  function addTeamPoints(teamIndex, points) {
-    if (!Number.isInteger(teamIndex) || teamIndex < 0 || teamIndex >= scores.length) return;
-    scores[teamIndex] += points;
+  function addTeamPoints(teamIndex, points, playerIndex = null) {
+    if (!awardTeamPoints(scores, matchStats, teamIndex, points, playerIndex)) return;
     updateScore();
   }
 
@@ -2288,6 +2312,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         if (Math.hypot(tank.x - home.x, tank.y - home.y) > maze.cell * .48) return;
         const scoreIndex = teamMode ? tank.teamIndex : index;
         scores[scoreIndex] = (scores[scoreIndex] || 0) + carried;
+        matchStats[index].points += carried;
         tank.carriedSouls = 0;
         matchStats[index].soulsBanked = (matchStats[index].soulsBanked || 0) + carried;
         updateScore();
@@ -2314,7 +2339,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         while (hillScoreClock >= 1) {
           hillScoreClock -= 1;
           addTeamPoints([...teams][0], 5);
-          for (const { tank } of controlling) {
+          for (const { tank, index } of controlling) {
+            matchStats[index].points += 5;
             particles.push({ x: tank.x, y: tank.y - tank.radius - 10,
               vx: randomBetween(-3, 3), vy: -20, life: .9, maxLife: .9,
               color: PALETTES[tank.paletteIndex]?.light || '#f5d35d', size: 13,
@@ -2342,7 +2368,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         && Math.hypot(carrier.x - home.x, carrier.y - home.y) <= maze.cell * .48) {
         const scoringTeam = carrier.teamIndex;
         matchStats[flag.carrier].flagsCaptured += 1;
-        addTeamPoints(scoringTeam, 50);
+        addTeamPoints(scoringTeam, 50, flag.carrier);
         const palette = PALETTES[teamPaletteIndices[scoringTeam] ?? carrier.paletteIndex];
         captureMessage = `${palette.name.toUpperCase()} TEAM SCORED +50`;
         roundMessage.style.setProperty('--capture-team-color', palette.light);
@@ -2505,7 +2531,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const scoringTeam = 1 - defendingTeam;
     const lastToucher = Number.isInteger(soccerBall.lastToucher) ? tanks[soccerBall.lastToucher] : null;
     if (lastToucher?.teamIndex === scoringTeam) matchStats[soccerBall.lastToucher].goals += 1;
-    addTeamPoints(scoringTeam, 1);
+    addTeamPoints(scoringTeam, 1, lastToucher?.teamIndex === scoringTeam ? soccerBall.lastToucher : null);
     const teamColor = PALETTES[teamPaletteIndices[scoringTeam] ?? 0];
     captureMessage = `${teamColor.name.toUpperCase()} TEAM SCORED`;
     playSound('score');
@@ -3043,7 +3069,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       if (gameOptions.mode === 'ctf') {
         ctfFlags.forEach((flag) => { if (flag.carrier === victimIndex) returnCtfFlagToHome(flag.teamIndex); });
       }
-      if (objectiveMode && killer && killer !== victim && killer.teamId !== victim.teamId) addTeamPoints(killer.teamIndex, 5);
+      if (objectiveMode && killer && killer !== victim && killer.teamId !== victim.teamId) addTeamPoints(killer.teamIndex, 5, killerIndex);
       victim.respawnTimer = 2.15;
       eliminationMessage = `PLAYER ${victimIndex + 1} DOWN`;
       eliminationMessageTimer = .7;
@@ -4336,7 +4362,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       spawnTankTrail(tank, dt, Math.hypot(tank.x - oldX, tank.y - oldY));
       if (shoot && tank.cooldown <= 0 && tank.reloadTimer <= 0 && tank.ammo > 0) {
         if (!tank.isBot) playSound('shot');
-        fire(tank, index, bullets, simTime, tanks, maze, { bulletReloadSpeed: reloadSpeedMultiplier, shotCooldownEnabled });
+        fire(tank, index, bullets, simTime, tanks, maze, { reloadSeconds, shotCooldownEnabled });
       }
     }
     for (let first = 0; first < tanks.length; first += 1) {

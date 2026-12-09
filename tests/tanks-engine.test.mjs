@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{ startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, CONTROL_PROFILES \};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -130,11 +130,24 @@ test('Flag carriers move 15 percent slower and Survival results omit bots', () =
   assert.deepEqual(engine.resultEntriesForMatch(lineup, false).map(({ index }) => index), [0, 1, 2, 3]);
 });
 
-test('reload speed is adjustable and Rapid Fire doubles shot and reload speed', () => {
-  assert.deepEqual(engine.shotTimingFor(null, .34, 1, true), { shotCooldown: .34, reloadSeconds: 3 });
-  assert.deepEqual(engine.shotTimingFor('rapid', .34, 1, true), { shotCooldown: .17, reloadSeconds: 1.5 });
-  assert.deepEqual(engine.shotTimingFor('rapid', .34, 2, true), { shotCooldown: .17, reloadSeconds: .75 });
-  assert.deepEqual(engine.shotTimingFor('rapid', .34, 1, false), { shotCooldown: 0, reloadSeconds: 1.5 });
+test('reload duration is adjustable and Rapid Fire halves both cooldown times', () => {
+  assert.deepEqual(engine.shotTimingFor(null, .34, 3, true), { shotCooldown: .34, reloadSeconds: 3 });
+  assert.deepEqual(engine.shotTimingFor('rapid', .34, 3, true), { shotCooldown: .17, reloadSeconds: 1.5 });
+  assert.deepEqual(engine.shotTimingFor('rapid', .34, 1.7, true), { shotCooldown: .17, reloadSeconds: .85 });
+  assert.deepEqual(engine.shotTimingFor('rapid', .34, .1, false), { shotCooldown: 0, reloadSeconds: .05 });
+  assert.deepEqual(engine.shotTimingFor(null, .34, 5, true), { shotCooldown: .34, reloadSeconds: 5 });
+});
+
+test('result card scores use the individual player contribution', () => {
+  assert.deepEqual(engine.playerResultCardScore({ points: 65, flagsCaptured: 1 }, 'ctf'), { value: 65, label: 'POINTS' });
+  assert.deepEqual(engine.playerResultCardScore({ points: 15, hillSeconds: 3 }, 'hill'), { value: 15, label: 'POINTS' });
+  assert.deepEqual(engine.playerResultCardScore({ roundsWon: 2 }, 'battle'), { value: 2, label: 'ROUNDS' });
+  assert.deepEqual(engine.playerResultCardScore({ kills: 9 }, 'survival'), { value: 9, label: 'KILLS' });
+  const scores = [0, 0];
+  const matchStats = [{ points: 0 }, { points: 0 }];
+  engine.awardTeamPoints(scores, matchStats, 0, 50, 1);
+  assert.deepEqual(scores, [50, 0]);
+  assert.deepEqual(matchStats, [{ points: 0 }, { points: 50 }]);
 });
 
 test('player-scaled maps grow while preserving a valid arena size', () => {

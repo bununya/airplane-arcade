@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.9
+
+- Added a reload-time slider from 0.1 to 5 seconds and a switch for the cooldown between shots.
+- Rapid Fire now halves both the shot cooldown and reload duration.
+- Result cards show each player's own points or rounds, and each player's flag capture count; refreshed the tank icons and removed the ground shadow behind them.
+- Changed result and pause menu buttons to say “BACK TO HOME.”
+
 ## 2.1.8
 
 - Added a persistent reload-speed setting and a switch for the cooldown between shots.
