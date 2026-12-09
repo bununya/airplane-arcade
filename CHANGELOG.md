@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.6
+
+- Flag carriers move 25% slower, giving defenders more time to intercept them.
+- Flag Capture bots now post a defender in larger teams and react when enemies approach their flag; solo bots still attack unless their base is threatened.
+- Removed the triangular footer accent from the match result cards.
+
 ## 2.1.5
 
 - Soul Hunter's solo and Duos soul banks now spread into the map's far corners.

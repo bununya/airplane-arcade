@@ -550,7 +550,8 @@ function makeTank(player, col, row, maze, paletteIndex = player) {
     powerUses: 0,
     shieldCharges: 0,
     powerQueue: [],
-    carriedSouls: 0
+    carriedSouls: 0,
+    carryingFlag: false
   };
 }
 
@@ -1231,7 +1232,8 @@ function collidesWithWall(x, y, radius, maze) {
 
 function tankMaxSpeed(tank, maze) {
   const soulWeight = Math.pow(.95, Math.max(0, Math.floor(tank.carriedSouls || 0)));
-  return TINY_MAP_MOVE_SPEED * (tank.speedScale || 1) * (maze.movementScale || 1) * soulWeight;
+  const flagWeight = tank.carryingFlag ? .75 : 1;
+  return TINY_MAP_MOVE_SPEED * (tank.speedScale || 1) * (maze.movementScale || 1) * soulWeight * flagWeight;
 }
 
 function bulletSpeedFor(tank, baseSpeed, type = 'normal') {
@@ -1958,6 +1960,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   let ctfFlags = [];
   function resetObjectiveState() {
     hillScoreClock = 0;
+    tanks.forEach((tank) => { tank.carryingFlag = false; });
     ctfFlags = objectiveMode && gameOptions.mode === 'ctf'
       ? Array.from({ length: teamCount }, (_, teamIndex) => {
         const member = tanks.find((tank) => tank.teamIndex === teamIndex);
@@ -1969,6 +1972,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function returnCtfFlagToHome(teamIndex) {
     const flag = ctfFlags.find((candidate) => candidate.teamIndex === teamIndex);
     if (!flag) return;
+    if (Number.isInteger(flag.carrier) && tanks[flag.carrier]) tanks[flag.carrier].carryingFlag = false;
     flag.x = flag.homeX;
     flag.y = flag.homeY;
     flag.carrier = null;
@@ -2306,6 +2310,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         returnCtfFlagToHome(flag.teamIndex);
         continue;
       }
+      carrier.carryingFlag = true;
       flag.x = carrier.x;
       flag.y = carrier.y - carrier.radius - 15;
       const home = teamHome(carrier);
@@ -2330,7 +2335,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       if (flag.carrier !== null) continue;
       const pickup = tanks.findIndex((tank) => !tank.exploding && tank.teamIndex !== flag.teamIndex
         && Math.hypot(tank.x - flag.x, tank.y - flag.y) <= tank.radius + 13);
-      if (pickup >= 0) flag.carrier = pickup;
+      if (pickup >= 0) {
+        flag.carrier = pickup;
+        tanks[pickup].carryingFlag = true;
+      }
     }
   }
 
@@ -3572,9 +3580,16 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       let objectivePoint = objectiveCenter();
       let priorityEnemy = null;
       let carryingTeamFlag = false;
+      let ctfOwnFlag = null;
+      let ctfGuardPoint = null;
+      let ctfFlagDefender = false;
       if (gameOptions.mode === 'ctf' && ctfFlags.length) {
         const ownFlag = ctfFlags.find((flag) => flag.teamIndex === tank.teamIndex);
         const enemyFlag = ctfFlags.find((flag) => flag.teamIndex !== tank.teamIndex);
+        ctfOwnFlag = ownFlag;
+        const firstTeamBot = tanks.filter((member) => member.isBot && !member.exploding
+          && member.teamIndex === tank.teamIndex).sort((a, b) => a.player - b.player)[0];
+        ctfFlagDefender = teamSize > 1 && firstTeamBot === tank;
         if (enemyFlag?.carrier === index) {
           objectivePoint = teamHome(tank);
           carryingTeamFlag = true;
@@ -3591,8 +3606,28 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
             priorityEnemy = { tank: carrier, index: ownFlag.carrier,
               distance: routeDistance(tank.x, tank.y, carrier.x, carrier.y) };
           }
+        } else if (enemyFlag?.carrier !== null && enemyFlag?.carrier !== undefined) {
+          const teammateCarrier = tanks[enemyFlag.carrier];
+          if (teammateCarrier && !teammateCarrier.exploding) {
+            objectivePoint = { x: teammateCarrier.x, y: teammateCarrier.y };
+          }
         } else if (enemyFlag) {
           objectivePoint = { x: enemyFlag.homeX, y: enemyFlag.homeY };
+        }
+        if (ownFlag?.carrier === null) {
+          const flagThreat = enemies.filter(({ tank: enemy }) =>
+            Math.hypot(enemy.x - ownFlag.homeX, enemy.y - ownFlag.homeY) <= maze.cell * 3.2)
+            .sort((a, b) => Math.hypot(a.tank.x - ownFlag.homeX, a.tank.y - ownFlag.homeY)
+              - Math.hypot(b.tank.x - ownFlag.homeX, b.tank.y - ownFlag.homeY))[0];
+          if (flagThreat) priorityEnemy = flagThreat;
+          const center = objectiveCenter();
+          const towardCenterX = center.x - ownFlag.homeX;
+          const towardCenterY = center.y - ownFlag.homeY;
+          const centerDistance = Math.hypot(towardCenterX, towardCenterY) || 1;
+          ctfGuardPoint = {
+            x: ownFlag.homeX + towardCenterX / centerDistance * maze.cell * .82,
+            y: ownFlag.homeY + towardCenterY / centerDistance * maze.cell * .82
+          };
         }
       }
       const closeEnemy = priorityEnemy || (nearestEnemy && nearestEnemy.distance < maze.cell * 2.1 ? nearestEnemy : null);
@@ -3617,6 +3652,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         brain.targetKind = 'enemy';
         brain.targetPlayer = priorityEnemy.index;
         brain.targetPoint = { x: priorityEnemy.tank.x, y: priorityEnemy.tank.y };
+        brain.targetPowerup = null;
+      } else if (gameOptions.mode === 'ctf' && ctfFlagDefender && ctfOwnFlag?.carrier === null
+        && !carryingTeamFlag && ctfGuardPoint) {
+        brain.targetKind = 'objective';
+        brain.targetPlayer = null;
+        brain.targetPoint = ctfGuardPoint;
         brain.targetPowerup = null;
       } else if (enemyVisible) {
         brain.targetKind = 'enemy';

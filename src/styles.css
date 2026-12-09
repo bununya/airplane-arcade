@@ -272,7 +272,6 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .tanks-stats-heading { color: #b8b8b8; font: 700 9px var(--mono); letter-spacing: .9px; }
 .tanks-final-grid { min-height: 0; max-height: min(48vh,360px); display: grid; grid-template-columns: repeat(auto-fit,minmax(128px,1fr)); gap: 9px; overflow: auto; padding: 2px 4px 4px 2px; scrollbar-color: #666 #252525; }
 .tanks-final-card { position: relative; min-width: 0; min-height: 184px; padding: 9px 10px 11px; display: flex; flex-direction: column; align-items: center; overflow: hidden; border: 1px solid #ffffff18; border-top: 4px solid var(--tank-color,#888); border-radius: 9px 9px 15px 15px; background: linear-gradient(180deg,color-mix(in srgb,var(--tank-color,#777) 26%,#252628) 0%,#202123 57%); box-shadow: 0 6px 15px #0005; }
-.tanks-final-card::after { position: absolute; inset: auto 0 0; height: 7px; content: ""; background: var(--tank-color,#888); clip-path: polygon(0 0,100% 0,50% 100%); opacity: .9; }
 .tanks-final-card.is-winner { border-color: color-mix(in srgb,var(--tank-light,#fff) 65%,#fff); box-shadow: 0 0 18px color-mix(in srgb,var(--tank-color,#777) 33%,transparent),0 6px 15px #0005; }
 .tanks-final-rank { align-self: stretch; color: var(--tank-light,#ddd); font: 800 8px var(--mono); letter-spacing: .55px; text-align: center; }
 .tanks-final-tank { width: min(100px,86%); height: 66px; margin: 5px auto 2px; filter: drop-shadow(0 4px 4px #0008); }
