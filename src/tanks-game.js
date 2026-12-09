@@ -199,7 +199,8 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
     ? Math.max(baseDimensions.cols, soulColumns * 2 + 1) : baseDimensions.cols;
   const rows = soulMode && !soulTeamMode
     ? Math.max(baseDimensions.rows, soulRows * 2 + 1) : baseDimensions.rows;
-  const cell = Math.min((WIDTH - 44) / cols, (HEIGHT - 44) / rows);
+  const mapMargin = soulTeamMode ? 8 : 44;
+  const cell = Math.min((WIDTH - mapMargin) / cols, (HEIGHT - mapMargin) / rows);
   const tinyDimensions = getMapDimensions('tiny', playerCount);
   const tinyCell = Math.min((WIDTH - 44) / tinyDimensions.cols, (HEIGHT - 44) / tinyDimensions.rows);
   // Keep driving and projectile speeds at the Tiny-map baseline as the arena
@@ -906,7 +907,10 @@ function createTanks(maze, playerCount = 2, humanPlayerCount = playerCount, huma
       else if (options.survival) tankPalette = options.bluePaletteIndex;
     }
     const tank = makeTank(player, col, row, maze, tankPalette);
-    if (options.soulMode) tank.spawnProtection = 1.5;
+    if (options.soulMode) {
+      const protection = Number(options.spawnProtectionSeconds);
+      tank.spawnProtection = Number.isFinite(protection) ? Math.max(0, Math.min(5, protection)) : 1.5;
+    }
     if (options.soccerMode) tank.angle = Math.atan2(maze.top + maze.height / 2 - tank.y, maze.left + maze.width / 2 - tank.x);
     tank.spawnCell = { col, row };
     tank.teamSpawnCell = { col: teamSpawnCol ?? col, row: teamSpawnRow ?? row };
@@ -1931,6 +1935,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const timedMode = objectiveMode || soulMode;
   const reloadSeconds = Math.max(.1, Math.min(5, Number(gameOptions.reloadSeconds) || RELOAD_SECONDS));
   const shotCooldownEnabled = gameOptions.shotCooldownEnabled !== false;
+  const respawnDelaySeconds = Math.max(.5, Math.min(5, Number(gameOptions.respawnDelaySeconds) || 2.2));
+  const protectionSetting = Number(gameOptions.spawnProtectionSeconds);
+  const spawnProtectionSeconds = Number.isFinite(protectionSetting)
+    ? Math.max(0, Math.min(5, protectionSetting)) : 1.1;
   const botTuning = BOT_TUNING;
   const playSound = typeof gameOptions.playSound === 'function' ? gameOptions.playSound : () => {};
   const reportPauseState = typeof gameOptions.onPauseState === 'function' ? gameOptions.onPauseState : () => {};
@@ -2100,6 +2108,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const keys = new Set();
   let tanks = createTanks(maze, playerCount, humanPlayerCount, humanColorIndices,
     { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices, objectiveMode, soccerMode, soulMode,
+      spawnProtectionSeconds,
       botPaletteIndex: largeMatchBlueBots ? bluePaletteIndex : regularBotPaletteIndex,
       largeMatchBlueBots, bluePaletteIndex });
   resetObjectiveState();
@@ -2176,22 +2185,30 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
               : [['KILLS', stats.kills], ['DEATHS', stats.deaths]];
       return `<article class="tanks-final-card ${isWinner ? 'is-winner' : ''}" style="--tank-color:${palette.base};--tank-light:${palette.light};--tank-dark:${palette.dark}" aria-label="${label}, ${scoreLabel} ${scoreValue}, ${stats.kills} kills">
         <div class="tanks-final-rank">${isWinner ? '★ WINNER' : `#${place + 1}`}</div>
-        <svg class="tanks-final-tank" viewBox="0 0 112 70" aria-hidden="true">
-          <rect x="7" y="5" width="68" height="60" rx="17" fill="#17181a" stroke="#090a0b" stroke-width="2.5"/>
-          <path d="M16 8h50a4 4 0 0 1 4 4v5H12v-5a4 4 0 0 1 4-4Zm0 45h54v5a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4v-5Z" fill="#55585c" stroke="#0e0f10" stroke-width="1.5"/>
-          <g fill="#929599" stroke="#252629" stroke-width="1">
-            <circle cx="18" cy="12.5" r="3.2"/><circle cx="29" cy="12.5" r="3.2"/><circle cx="40" cy="12.5" r="3.2"/><circle cx="51" cy="12.5" r="3.2"/><circle cx="62" cy="12.5" r="3.2"/>
-            <circle cx="18" cy="57.5" r="3.2"/><circle cx="29" cy="57.5" r="3.2"/><circle cx="40" cy="57.5" r="3.2"/><circle cx="51" cy="57.5" r="3.2"/><circle cx="62" cy="57.5" r="3.2"/>
-          </g>
-          <rect x="13" y="17" width="54" height="36" rx="9" fill="#303236" stroke="#111214" stroke-width="2"/>
-          <path d="M19 20h12v30H19z" fill="var(--tank-color)" opacity=".82"/>
-          <path d="M57 20h6v30h-6z" fill="var(--tank-dark)"/>
-          <rect x="43" y="29" width="58" height="12" rx="4" fill="#222326" stroke="#101113" stroke-width="2"/>
-          <rect x="85" y="31" width="13" height="8" rx="2" fill="var(--tank-color)" stroke="#101113" stroke-width="1.5"/>
-          <circle cx="39" cy="35" r="17" fill="var(--tank-dark)" stroke="#101113" stroke-width="2.5"/>
-          <circle cx="39" cy="35" r="12.5" fill="var(--tank-color)" stroke="var(--tank-light)" stroke-width="1.5"/>
-          <path d="M33 29a9 9 0 0 1 10-3" fill="none" stroke="#ffffff9c" stroke-width="2.5" stroke-linecap="round"/>
-          <circle cx="39" cy="35" r="3" fill="var(--tank-light)" opacity=".9"/>
+        <svg class="tanks-final-tank" viewBox="0 0 120 100" aria-hidden="true">
+          <defs>
+            <linearGradient id="result-armor-${index}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="var(--tank-light)"/><stop offset=".48" stop-color="var(--tank-color)"/><stop offset="1" stop-color="var(--tank-dark)"/></linearGradient>
+            <linearGradient id="result-track-${index}" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#191a1c"/><stop offset=".5" stop-color="#424448"/><stop offset="1" stop-color="#17181a"/></linearGradient>
+            <radialGradient id="result-glass-${index}" cx=".3" cy=".25"><stop stop-color="#e6fbff"/><stop offset=".32" stop-color="var(--tank-light)"/><stop offset="1" stop-color="var(--tank-dark)"/></radialGradient>
+          </defs>
+          <!-- Straight-on portrait: paired tracks frame the front armor and the cannon muzzle faces the viewer. -->
+          <path d="M24 29Q24 21 32 21h12v68H32q-8 0-8-8Z" fill="url(#result-track-${index})" stroke="#111214" stroke-width="3"/>
+          <path d="M84 21h4q8 0 8 8v52q0 8-8 8H84Z" fill="url(#result-track-${index})" stroke="#111214" stroke-width="3"/>
+          <path d="M29 31h11v7H29zm0 14h11v7H29zm0 14h11v7H29zm0 14h11v7H29zm51-42h11v7H80zm0 14h11v7H80zm0 14h11v7H80zm0 14h11v7H80z" fill="#777b80" stroke="#202225" stroke-width="1.5"/>
+          <path d="M34 39 43 31h34l9 8v39q-26 13-52 0Z" fill="url(#result-armor-${index})" stroke="#121416" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M39 43q21-8 42 0v8q-21-7-42 0Z" fill="var(--tank-light)" opacity=".42"/>
+          <path d="M40 62h40v15q-20 9-40 0Z" fill="var(--tank-dark)" opacity=".75"/>
+          <path d="m45 64 7 2v9l-7-2zm30 0-7 2v9l7-2Z" fill="var(--tank-light)" opacity=".78"/>
+          <circle cx="40" cy="56" r="4.5" fill="url(#result-glass-${index})" stroke="#f4f4f4" stroke-width="1.2"/>
+          <circle cx="80" cy="56" r="4.5" fill="url(#result-glass-${index})" stroke="#f4f4f4" stroke-width="1.2"/>
+          <path d="M43 34q0-14 17-16 17 2 17 16l-5 9H48Z" fill="url(#result-armor-${index})" stroke="#17191b" stroke-width="2.5"/>
+          <path d="M49 28q11-8 22 0" fill="none" stroke="var(--tank-light)" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+          <path d="M53 34h14l3 12H50Z" fill="#27292c" stroke="#101113" stroke-width="2"/>
+          <circle cx="60" cy="42" r="10" fill="#121416" stroke="var(--tank-light)" stroke-width="2.6"/>
+          <circle cx="60" cy="42" r="6.5" fill="#070809" stroke="#7b8085" stroke-width="1.4"/>
+          <circle cx="60" cy="42" r="2.1" fill="#c2c6c9" opacity=".82"/>
+          <path d="M36 83q24 8 48 0" fill="none" stroke="var(--tank-light)" stroke-width="2" opacity=".65"/>
+          <circle cx="35" cy="34" r="1.7" fill="#d6d7d8"/><circle cx="85" cy="34" r="1.7" fill="#d6d7d8"/>
         </svg>
         <div class="tanks-final-player">${label}</div>
         <div class="tanks-final-score-label">${scoreLabel}</div><strong class="tanks-final-score">${scoreValue}</strong>
@@ -2932,6 +2949,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     teamAttackOrders.clear();
     tanks = createTanks(maze, playerCount, humanPlayerCount, humanColorIndices,
       { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices, objectiveMode, soccerMode, soulMode,
+        spawnProtectionSeconds,
         botPaletteIndex: playerCount > 8 && !teamMode ? bluePaletteIndex : regularBotPaletteIndex,
         largeMatchBlueBots: playerCount > 8 && !teamMode, bluePaletteIndex });
     resetObjectiveState();
@@ -3022,7 +3040,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     replacement.teamSpawnCell = soccerMode
       ? { col: soccerSpawn.teamSpawnCol, row: soccerSpawn.teamSpawnRow }
       : { ...previous.teamSpawnCell };
-    replacement.spawnProtection = 1.1;
+    replacement.spawnProtection = spawnProtectionSeconds;
     const center = objectiveCenter();
     replacement.angle = Math.atan2(center.y - replacement.y, center.x - replacement.x);
     tanks[index] = replacement;
@@ -3070,7 +3088,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         ctfFlags.forEach((flag) => { if (flag.carrier === victimIndex) returnCtfFlagToHome(flag.teamIndex); });
       }
       if (objectiveMode && killer && killer !== victim && killer.teamId !== victim.teamId) addTeamPoints(killer.teamIndex, 5, killerIndex);
-      victim.respawnTimer = 2.15;
+      victim.respawnTimer = respawnDelaySeconds;
       eliminationMessage = `PLAYER ${victimIndex + 1} DOWN`;
       eliminationMessageTimer = .7;
       return;

@@ -131,6 +131,8 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .settings-switch[aria-checked="true"] span { transform: translateX(19px); background: #fff; }
 .settings-switch:focus-visible { outline: 2px solid #77bfff; outline-offset: 3px; }
 .combat-settings-note { margin: 12px 0 0; color: #888; font-size: 10px; line-height: 1.4; }
+.respawn-settings-divider { margin: 20px 0 15px; padding-top: 14px; border-top: 1px solid #ffffff12; color: #8f8f8f; font: 700 8px var(--mono); letter-spacing: .8px; }
+.respawn-protection-label { margin-top: 16px; }
 .update-title-row { margin-bottom: 22px; }
 .update-title-row h2 { font-size: 18px; }
 .version-pill { padding: 7px 9px; border: 1px solid #404040; border-radius: 6px; background: #303030; color: #969696; font: 700 8px var(--mono); letter-spacing: .4px; }
@@ -284,7 +286,7 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .tanks-final-card { position: relative; min-width: 0; min-height: 218px; padding: 11px 12px 13px; display: flex; flex-direction: column; align-items: center; overflow: hidden; border: 1px solid #ffffff18; border-top: 4px solid var(--tank-color,#888); border-radius: 9px 9px 15px 15px; background: linear-gradient(180deg,color-mix(in srgb,var(--tank-color,#777) 26%,#252628) 0%,#202123 57%); box-shadow: 0 6px 15px #0005; }
 .tanks-final-card.is-winner { border-color: color-mix(in srgb,var(--tank-light,#fff) 65%,#fff); box-shadow: 0 0 18px color-mix(in srgb,var(--tank-color,#777) 33%,transparent),0 6px 15px #0005; }
 .tanks-final-rank { align-self: stretch; color: var(--tank-light,#ddd); font: 800 9px var(--mono); letter-spacing: .55px; text-align: center; }
-.tanks-final-tank { width: min(120px,92%); height: 70px; margin: 6px auto 3px; }
+.tanks-final-tank { width: min(122px,100%); height: 100px; margin: 2px auto 1px; overflow: visible; }
 .tanks-final-card.is-winner .tanks-final-tank { animation: tanks-result-tank-bob 1.8s ease-in-out infinite; }
 @keyframes tanks-result-tank-bob { 50% { transform: translateY(-3px); } }
 .tanks-final-player { max-width: 100%; overflow: hidden; color: #f4f4f4; font: 800 10px var(--mono); letter-spacing: .45px; text-overflow: ellipsis; white-space: nowrap; }

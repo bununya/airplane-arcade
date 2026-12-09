@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.10
+
+- Replaced the top-down tank icons on the match results screen with front-facing, color-matched tank portraits inspired by the reference.
+- Enlarged the portraits and removed the floor-like base so the tanks stand out above each player's results.
+- Added saved Settings sliders for respawn delay (0.5–5 seconds) and spawn protection (0–5 seconds) in respawn modes.
+- Expanded the Soul Hunter duo arena slightly to give its four corner bases more room.
+
 ## 2.1.9
 
 - Added a reload-time slider from 0.1 to 5 seconds and a switch for the cooldown between shots.
