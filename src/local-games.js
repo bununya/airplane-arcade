@@ -58,6 +58,7 @@ let spawnProtectionSeconds = Math.max(0, Math.min(5,
 let tankSpeedPercent = Math.max(50, Math.min(150, Number(storedPreferences.tankSpeedPercent) || 100));
 let flagCarrierSpeedPercent = Math.max(50, Math.min(100, Number(storedPreferences.flagCarrierSpeedPercent) || 85));
 let speedBoostPercent = Math.max(100, Math.min(200, Number(storedPreferences.speedBoostPercent) || 125));
+let payloadSpeedPercent = Math.max(50, Math.min(200, Number(storedPreferences.payloadSpeedPercent) || 100));
 if (Array.isArray(storedPreferences.colors)) storedPreferences.colors.slice(0, 3).forEach((value, index) => {
   selectedTankColors[index] = Math.max(0, Math.min(PALETTES.length - 1, Number(value) || 0));
 });
@@ -85,7 +86,7 @@ function savePreferences() {
       battleTeamSize, battleRounds: battleRoundsToWin,
       objectiveTeamSize, ctfTeamSize, payloadTeamSize, objectiveDuration: objectiveMatchDuration, soulTeamSize, colors: selectedTankColors,
       controls: selectedControlIds, bulletReloadSeconds, bulletReloadCustomized, shotCooldownEnabled, tankColoredBullets,
-      respawnDelaySeconds, spawnProtectionSeconds, tankSpeedPercent, flagCarrierSpeedPercent, speedBoostPercent,
+      respawnDelaySeconds, spawnProtectionSeconds, tankSpeedPercent, flagCarrierSpeedPercent, speedBoostPercent, payloadSpeedPercent,
       soundVolume: soundManager.volume, soundMuted: soundManager.muted
     }));
   } catch { /* Keep settings usable when local storage is disabled. */ }
@@ -458,7 +459,7 @@ function startCurrent() {
   $('otherGameScreen').classList.remove('is-hidden');
   $('otherGameTitle').textContent = modeNames[selectedTanksMode];
   $('otherGameMount').replaceChildren();
-  window.tanks?.setFullscreen(true);
+  const fullscreenTransitionUntil = Date.now() + 1200;
   activeGame = startTanksGame($('otherGameMount'), 'tiny', selectedTanksPlayerCount,
     selectedControlIds, selectedBotCount, selectedTankColors,
     { mode: selectedTanksMode, teamSize, teamCount: currentTeamCount(), matchDurationSeconds: objectiveMatchDuration,
@@ -466,13 +467,15 @@ function startCurrent() {
       mapSeed: previewMapSeed,
       reloadSeconds: bulletReloadSeconds, shotCooldownEnabled, tankColoredBullets,
       respawnDelaySeconds, spawnProtectionSeconds,
-      tankSpeedPercent, flagCarrierSpeedPercent, speedBoostPercent,
+      tankSpeedPercent, flagCarrierSpeedPercent, speedBoostPercent, payloadSpeedPercent,
+      ignoreFullscreenTransitionBlur: () => Date.now() < fullscreenTransitionUntil,
       playSound: (kind) => soundManager.play(kind),
       onPauseState: (paused) => {
         $('otherPause').textContent = paused ? 'RESUME' : 'PAUSE';
         $('otherPause').setAttribute('aria-pressed', String(paused));
         if (!paused && document.hasFocus()) $('otherPause').focus();
       }, onMenu: returnToSetup });
+  window.tanks?.setFullscreen(true);
   $('otherPause').textContent = 'PAUSE';
   $('otherPause').setAttribute('aria-pressed', 'false');
   return true;
@@ -592,6 +595,10 @@ $('speedBoostStrength').addEventListener('input', (event) => {
   speedBoostPercent = Math.max(100, Math.min(200, Number(event.currentTarget.value) || 100));
   $('speedBoostStrengthValue').textContent = `${speedBoostPercent}%`;
 });
+$('payloadSpeed').addEventListener('input', (event) => {
+  payloadSpeedPercent = Math.max(50, Math.min(200, Number(event.currentTarget.value) || 100));
+  $('payloadSpeedValue').textContent = `${payloadSpeedPercent}%`;
+});
 $('resetGameplaySettings').addEventListener('click', () => {
   bulletReloadSeconds = 2;
   bulletReloadCustomized = false;
@@ -602,6 +609,7 @@ $('resetGameplaySettings').addEventListener('click', () => {
   tankSpeedPercent = 100;
   flagCarrierSpeedPercent = 85;
   speedBoostPercent = 125;
+  payloadSpeedPercent = 100;
   $('reloadTime').value = String(bulletReloadSeconds);
   $('reloadTimeValue').textContent = `${bulletReloadSeconds.toFixed(1)}s`;
   $('shotCooldownToggle').setAttribute('aria-checked', 'true');
@@ -616,6 +624,8 @@ $('resetGameplaySettings').addEventListener('click', () => {
   $('flagCarrierSpeedValue').textContent = `${flagCarrierSpeedPercent}%`;
   $('speedBoostStrength').value = String(speedBoostPercent);
   $('speedBoostStrengthValue').textContent = `${speedBoostPercent}%`;
+  $('payloadSpeed').value = String(payloadSpeedPercent);
+  $('payloadSpeedValue').textContent = `${payloadSpeedPercent}%`;
   savePreferences();
 });
 document.addEventListener('input', savePreferences);
@@ -713,6 +723,8 @@ $('flagCarrierSpeed').value = String(flagCarrierSpeedPercent);
 $('flagCarrierSpeedValue').textContent = `${flagCarrierSpeedPercent}%`;
 $('speedBoostStrength').value = String(speedBoostPercent);
 $('speedBoostStrengthValue').textContent = `${speedBoostPercent}%`;
+$('payloadSpeed').value = String(payloadSpeedPercent);
+$('payloadSpeedValue').textContent = `${payloadSpeedPercent}%`;
 Array.from($('tanksSettings').querySelectorAll('[data-player-control]')).forEach((select, index) => {
   select.value = selectedControlIds[index];
 });

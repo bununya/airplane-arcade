@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.2.3
+
+- Fixed Payload to use the same full 4v4 arena for Solo, Duos, Trios, and Squads.
+- Replaced the curved Payload route with two squared 90-degree switchback layouts; each layout can be reflected or inverted for fresh orientations while keeping the two team starts opposite each other.
+- Added a saved Payload speed slider, adjustable from 50% to 200%, without changing the per-player escort bonus.
+- Made bots attempt a legal wall-bank shot whenever a target is hidden behind walls; shots still obey normal ricochet and collision rules.
+- Removed the dark outlines from standard, mini, shotgun, and rocket projectiles.
+- Turned the results-screen tanks to face right while keeping the in-game model and player colors.
+- Enlarged the square Gladiator hill by about 10% while keeping its shape and control rules.
+- Prevented the brief fullscreen transition blur from automatically pausing a newly started match.
+- Added regression coverage for fixed Payload dimensions, route shape and mirroring, configurable cart speed, and blocked-line bank shots.
+
 ## 2.2.2
 
 - Made the Windows gameplay soak run its game window in the foreground so frame throttling cannot make bot tests report false failures.

@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{[^}]+\};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -116,18 +116,24 @@ test('Payload keeps the central two-entry keep connected across seeds', () => {
   }
 });
 
-test('Payload supports one to four players on each side of the map', () => {
+test('Payload always uses the 4v4 arena and keeps both corner spawn groups clear of the cart', () => {
   const maze = engine.createMaze('tiny', 717, 8, true, false, false, false, false, false, true);
   const route = engine.payloadTrackGeometry(maze);
   const objective = engine.payloadPointAtDistance(route, route.midpoint);
+  for (const players of [2, 4, 6, 8]) {
+    const sameSize = engine.createMaze('tiny', 717, players, true, false, false, false, false, false, true);
+    assert.equal(sameSize.cols, maze.cols);
+    assert.equal(sameSize.rows, maze.rows);
+  }
   for (const teamSize of [1, 2, 3, 4]) {
     const spawns = engine.choosePayloadSpawnCells(maze, teamSize);
     assert.equal(spawns.length, teamSize * 2);
     for (const team of [0, 1]) {
       const members = spawns.filter((spawn) => spawn.teamIndex === team);
       assert.equal(members.length, teamSize);
-      assert.ok(members.every(({ col }) => team === 0 ? col < maze.cols / 2 : col >= maze.cols / 2));
-      assert.ok(members.every(({ row }) => team === 0 ? row < maze.rows / 2 : row >= maze.rows / 2));
+      const corner = team === 0 ? route.startCorner : route.endCorner;
+      assert.ok(members.every(({ col }) => corner.x === 'left' ? col < maze.cols / 2 : col >= maze.cols / 2));
+      assert.ok(members.every(({ row }) => corner.y === 'top' ? row < maze.rows / 2 : row >= maze.rows / 2));
     }
     assert.ok(spawns.every(({ col, row }) => Math.hypot(
       maze.left + (col + .5) * maze.cell - objective.x,
@@ -145,18 +151,25 @@ test('Payload control follows the largest team and only ties stop it', () => {
   assert.deepEqual(engine.payloadCaptureState([0, 0, 1, 1]), { teamIndex: null, contested: true });
   assert.equal(engine.payloadSpeedForPlayers(1), 17.5);
   assert.equal(engine.payloadSpeedForPlayers(4), 28);
+  assert.equal(engine.payloadSpeedForPlayers(1, 150), 26.25);
+  assert.equal(engine.payloadSpeedForPlayers(4, 50), 14);
   assert.equal(engine.payloadProgressForTeam(50, 50, 0, 100, 0), 0);
   assert.equal(engine.payloadProgressForTeam(100, 50, 0, 100, 0), 100);
   assert.equal(engine.payloadProgressForTeam(0, 50, 0, 100, 1), 100);
 });
 
-test('Payload route is a smooth full-map switchback and crown positions follow its distance', () => {
+test('Payload route uses mirrored right-angle switchbacks and cart points follow its distance', () => {
   const maze = engine.createMaze('tiny', 887, 8, true, false, false, false, false, false, true);
   const route = engine.payloadTrackGeometry(maze);
   assert.ok(route.points.length > 100);
-  assert.ok(route.length > maze.width * 1.25, 'route winds well beyond a straight crossing');
+  assert.ok(route.length > maze.width * 1.7, 'route winds well beyond a straight crossing');
   assert.ok(Math.max(...route.points.map((point) => point.y))
-    - Math.min(...route.points.map((point) => point.y)) > maze.height * .45);
+    - Math.min(...route.points.map((point) => point.y)) > maze.height * .65);
+  for (let index = 1; index < route.points.length; index += 1) {
+    const dx = Math.abs(route.points[index].x - route.points[index - 1].x);
+    const dy = Math.abs(route.points[index].y - route.points[index - 1].y);
+    assert.ok(dx < 1e-8 || dy < 1e-8, 'every track segment is horizontal or vertical');
+  }
   for (const distance of [route.start, route.midpoint, route.end]) {
     const point = engine.payloadPointAtDistance(route, distance);
     assert.ok(point.x >= maze.left && point.x <= maze.left + maze.width);
@@ -166,6 +179,31 @@ test('Payload route is a smooth full-map switchback and crown positions follow i
   assert.equal(engine.payloadProgressForTeam(route.midpoint, route.midpoint, route.start, route.end, 0), 0);
   assert.equal(engine.payloadProgressForTeam(route.end, route.midpoint, route.start, route.end, 0), 100);
   assert.equal(engine.payloadProgressForTeam(route.start, route.midpoint, route.start, route.end, 1), 100);
+});
+
+test('Payload route templates support independent horizontal and vertical inversion', () => {
+  const options = { left: 0, top: 0, width: 1000, height: 500, rows: 6, cols: 12, cell: 80 };
+  const routes = [0, 16, 32, 48].map((seed) => engine.payloadTrackGeometry({ ...options,
+    payloadRouteVariant: (seed >>> 2) & 1, payloadFlipX: Boolean(seed & 0x10), payloadFlipY: Boolean(seed & 0x20) }));
+  assert.deepEqual(routes.map((route) => `${route.startCorner.x}-${route.startCorner.y}`),
+    ['left-bottom', 'right-bottom', 'left-top', 'right-top']);
+  assert.ok(routes.every((route) => route.endCorner.x !== route.startCorner.x
+    && route.endCorner.y !== route.startCorner.y));
+});
+
+test('bots can calculate a legal ricochet shot when walls block a direct path', () => {
+  const maze = engine.createMaze('tiny', 1, 8, false);
+  const shooter = { x: maze.left + 11.5 * maze.cell, y: maze.top + 4.5 * maze.cell, radius: 18 };
+  const target = { x: maze.left + 8.5 * maze.cell, y: maze.top + 1.5 * maze.cell, radius: 18 };
+  const blocker = engine.findWallHit({ ...shooter, radius: 5 }, target.x - shooter.x, target.y - shooter.y, maze);
+  assert.ok(blocker && blocker.time < .99, 'direct line is blocked');
+  assert.ok(Number.isFinite(engine.findBankShotAngle(shooter, target, maze)), 'bot finds a wall bank toward the target');
+});
+
+test('Gladiator hill remains square and is slightly larger', () => {
+  const bounds = engine.hillBoundsForCell(100);
+  assert.equal(bounds.halfWidth, 156);
+  assert.equal(bounds.halfHeight, 156);
 });
 
 test('Flag Capture defender patrol pushes forward with its team and falls back under threat', () => {

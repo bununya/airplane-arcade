@@ -98,8 +98,9 @@ function payloadCaptureState(teamIndices) {
   };
 }
 
-function payloadSpeedForPlayers(playerCount) {
-  return PAYLOAD_BASE_SPEED * (1 + .25 * Math.max(0, Math.floor(Number(playerCount) || 0)));
+function payloadSpeedForPlayers(playerCount, speedPercent = 100) {
+  const speedScale = Math.max(.5, Math.min(2, (Number(speedPercent) || 100) / 100));
+  return PAYLOAD_BASE_SPEED * speedScale * (1 + .25 * Math.max(0, Math.floor(Number(playerCount) || 0)));
 }
 
 function maxLocalPlayersForTeams(teamCount, teamSize) {
@@ -116,6 +117,11 @@ function payloadProgressForTeam(distance, midpoint, start, end, teamIndex) {
   if (span <= 0) return 0;
   const progress = teamIndex === 0 ? distance - midpoint : midpoint - distance;
   return Math.max(0, Math.min(100, Math.round(progress / span * 100)));
+}
+
+function hillBoundsForCell(cellSize) {
+  const halfSize = Math.max(0, Number(cellSize) || 0) * 1.56;
+  return { halfWidth: halfSize, halfHeight: halfSize };
 }
 
 function flagDefenderPatrolPoint(home, center, frontline, cell, time, phase = 0, underThreat = false) {
@@ -263,7 +269,7 @@ function soccerApproachPoint(ballX, ballY, goalX, goalY, distance, laneOffset = 
 
 function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, playerCount = 2, objectiveMode = false, soccerMode = false, survivalMode = false, soulMode = false, soulTeamMode = false, ctfMode = false, payloadMode = false) {
   const openObjectiveMap = objectiveMode || soccerMode || payloadMode;
-  const baseDimensions = getMapDimensions(sizeName, playerCount);
+  const baseDimensions = getMapDimensions(sizeName, payloadMode ? 8 : playerCount);
   const soulColumns = Math.ceil(Math.sqrt(Math.max(1, 2 * playerCount)));
   const soulRows = Math.ceil(playerCount / soulColumns);
   const cols = soulMode && !soulTeamMode
@@ -280,6 +286,9 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
   const left = (WIDTH - cols * cell) / 2;
   const top = (HEIGHT - rows * cell) / 2;
   let state = seed >>> 0 || 1;
+  const payloadRouteVariant = (state >>> 2) & 1;
+  const payloadFlipX = Boolean(state & 0x10);
+  const payloadFlipY = Boolean(state & 0x20);
   const random = () => {
     state ^= state << 13;
     state ^= state >>> 17;
@@ -630,7 +639,8 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
   if (payloadMode) {
     // Clear a one-cell path beneath the curved payload line so it never
     // appears painted over a wall the tanks still collide with.
-    const track = payloadTrackGeometry({ left, top, width: cols * cell, height: rows * cell, rows, cols, cell });
+    const track = payloadTrackGeometry({ left, top, width: cols * cell, height: rows * cell, rows, cols, cell,
+      payloadRouteVariant, payloadFlipX, payloadFlipY });
     let previous = null;
     const openBetween = (col, row, nextCol, nextRow) => {
       if (nextCol > col) { grid[row][col].right = false; grid[nextRow][nextCol].left = false; }
@@ -699,7 +709,7 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
     sizeName, cols, rows, cell,
     left, top, width: cols * cell, height: rows * cell, grid, walls, wallBuckets, wallQueryStamp: 0,
     movementScale,
-    payloadMode
+    payloadMode, payloadRouteVariant, payloadFlipX, payloadFlipY
   };
 }
 
@@ -744,30 +754,29 @@ function drawBoard(ctx, maze) {
 }
 
 function payloadTrackGeometry(maze) {
-  // A smooth, broad switchback echoes the reference arena without introducing
-  // a separate mine theme. It stays inside the same square-grid playfield.
-  const anchors = [
-    [.035, .53], [.075, .71], [.18, .80], [.27, .79], [.27, .70],
-    [.22, .62], [.21, .50], [.22, .38], [.30, .28], [.42, .24],
-    [.56, .27], [.64, .21], [.75, .24], [.86, .20], [.94, .33], [.965, .51]
-  ].map(([x, y]) => ({ x: maze.left + x * maze.width, y: maze.top + y * maze.height }));
+  // Two squared, mirrored routes use the open lanes around the central keep.
+  // Their 90-degree switchbacks can be inverted while starts stay in opposite
+  // corners, keeping every Payload roster on the same full 4v4 arena.
+  const routeTemplates = [
+    [[.035, .94], [.12, .94], [.12, .17], [.88, .17], [.88, .83], [.965, .83], [.965, .06]],
+    [[.035, .94], [.035, .20], [.20, .20], [.20, .83], [.80, .83], [.80, .15], [.965, .15]]
+  ];
+  const transform = ([x, y]) => ({
+    x: maze.left + (maze.payloadFlipX ? 1 - x : x) * maze.width,
+    y: maze.top + (maze.payloadFlipY ? 1 - y : y) * maze.height
+  });
+  const anchors = routeTemplates[maze.payloadRouteVariant ? 1 : 0].map(transform);
   const points = [];
   let length = 0;
   for (let segment = 0; segment < anchors.length - 1; segment += 1) {
-    const p0 = anchors[Math.max(0, segment - 1)];
     const p1 = anchors[segment];
     const p2 = anchors[segment + 1];
-    const p3 = anchors[Math.min(anchors.length - 1, segment + 2)];
-    for (let step = 0; step < 12; step += 1) {
-      const t = step / 12;
-      const t2 = t * t;
-      const t3 = t2 * t;
-      const x = .5 * ((2 * p1.x) + (-p0.x + p2.x) * t
-        + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2
-        + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
-      const y = .5 * ((2 * p1.y) + (-p0.y + p2.y) * t
-        + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2
-        + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
+    const segmentLength = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const steps = Math.max(1, Math.ceil(segmentLength / Math.max(5, maze.cell * .14)));
+    for (let step = 0; step < steps; step += 1) {
+      const t = step / steps;
+      const x = p1.x + (p2.x - p1.x) * t;
+      const y = p1.y + (p2.y - p1.y) * t;
       if (points.length) length += Math.hypot(x - points.at(-1).x, y - points.at(-1).y);
       points.push({ x, y, distance: length });
     }
@@ -775,7 +784,10 @@ function payloadTrackGeometry(maze) {
   const last = anchors.at(-1);
   length += Math.hypot(last.x - points.at(-1).x, last.y - points.at(-1).y);
   points.push({ ...last, distance: length });
-  return { points, start: 0, end: length, midpoint: length / 2, length };
+  const cornerFor = (point) => ({ x: point.x < maze.left + maze.width / 2 ? 'left' : 'right',
+    y: point.y < maze.top + maze.height / 2 ? 'top' : 'bottom' });
+  return { points, start: 0, end: length, midpoint: length / 2, length,
+    startCorner: cornerFor(points[0]), endCorner: cornerFor(points.at(-1)) };
 }
 
 function payloadPointAtDistance(track, distance) {
@@ -822,16 +834,28 @@ function drawPayloadScene(ctx, maze, state, teamPalettes, time = 0) {
     track.points.forEach((point, index) => {
       const before = track.points[Math.max(0, index - 1)];
       const after = track.points[Math.min(track.points.length - 1, index + 1)];
-      const tangent = Math.atan2(after.y - before.y, after.x - before.x);
-      const x = point.x - Math.sin(tangent) * offset;
-      const y = point.y + Math.cos(tangent) * offset;
+      const incomingLength = Math.hypot(point.x - before.x, point.y - before.y) || 1;
+      const outgoingLength = Math.hypot(after.x - point.x, after.y - point.y) || 1;
+      const incoming = { x: (point.x - before.x) / incomingLength, y: (point.y - before.y) / incomingLength };
+      const outgoing = { x: (after.x - point.x) / outgoingLength, y: (after.y - point.y) / outgoingLength };
+      const normalIn = { x: -incoming.y, y: incoming.x };
+      const normalOut = { x: -outgoing.y, y: outgoing.x };
+      let normalX = index === 0 ? normalOut.x : index === track.points.length - 1 ? normalIn.x : normalIn.x + normalOut.x;
+      let normalY = index === 0 ? normalOut.y : index === track.points.length - 1 ? normalIn.y : normalIn.y + normalOut.y;
+      const normalLength = Math.hypot(normalX, normalY) || 1;
+      normalX /= normalLength; normalY /= normalLength;
+      const projection = index === 0 || index === track.points.length - 1 ? 1
+        : Math.max(.35, normalX * normalOut.x + normalY * normalOut.y);
+      const miter = Math.min(Math.abs(offset) * 2.5, Math.abs(offset / projection)) * Math.sign(offset || 1);
+      const x = point.x + normalX * miter;
+      const y = point.y + normalY * miter;
       if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
-    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'; ctx.miterLimit = 3; ctx.stroke();
   };
   ctx.save();
 
-  // Curved track bed with paired steel lines and short, perpendicular ties.
+  // Squared track bed with paired rails and ties aligned to each straight leg.
   drawTrackLine(0, '#4b4d50', maze.cell * .4);
   drawTrackLine(0, '#2d2f32', maze.cell * .28);
   for (let distance = 0; distance <= track.length; distance += maze.cell * .38) {
@@ -1219,10 +1243,11 @@ function choosePayloadSpawnCells(maze, teamSize) {
   const safeRadius = maze.cell * 1.72;
   const chosen = new Set();
   for (let teamIndex = 0; teamIndex < 2; teamIndex += 1) {
-    const outerCol = teamIndex === 0 ? 1 : maze.cols - 2;
-    const innerCol = teamIndex === 0 ? 2 : maze.cols - 3;
-    const baseRow = teamIndex === 0 ? 1 : maze.rows - 2;
-    const innerRow = teamIndex === 0 ? 2 : maze.rows - 3;
+    const corner = teamIndex === 0 ? track.startCorner : track.endCorner;
+    const outerCol = corner.x === 'left' ? 1 : maze.cols - 2;
+    const innerCol = corner.x === 'left' ? 2 : maze.cols - 3;
+    const baseRow = corner.y === 'top' ? 1 : maze.rows - 2;
+    const innerRow = corner.y === 'top' ? 2 : maze.rows - 3;
     const cornerSlots = [
       { col: outerCol, row: baseRow }, { col: innerCol, row: baseRow },
       { col: outerCol, row: innerRow }, { col: innerCol, row: innerRow }
@@ -2336,9 +2361,6 @@ function drawBullet(ctx, bullet) {
     ctx.lineTo(2, 5);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#3f2828';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
     ctx.fillStyle = bullet.color || '#f0a34c';
     ctx.beginPath();
     ctx.moveTo(-7, -2.5);
@@ -2351,9 +2373,6 @@ function drawBullet(ctx, bullet) {
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, TAU);
     ctx.fill();
-    ctx.strokeStyle = bullet.color ? '#202124' : '#292a2c';
-    ctx.lineWidth = .8;
-    ctx.stroke();
   }
   ctx.restore();
 }
@@ -2459,7 +2478,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   let payloadCart = payloadMode ? createPayloadState(maze) : null;
   const objectiveCenter = () => ({ x: maze.left + maze.width / 2, y: maze.top + maze.height / 2 });
   const soccerCenterY = () => maze.top + (Math.floor((maze.rows - 2) / 2) + 1) * maze.cell;
-  const hillBounds = () => ({ halfWidth: maze.cell * 1.416, halfHeight: maze.cell * 1.416 });
+  const hillBounds = () => hillBoundsForCell(maze.cell);
   const soccerGoal = (teamIndex) => {
     const depth = maze.cell * 1.04;
     const halfHeight = maze.cell * .9;
@@ -2680,7 +2699,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         ...tank,
         x: canvas.width / 2,
         y: canvas.height / 2 + 1,
-        angle: Math.PI / 2,
+        angle: 0,
         scale: 1.3,
         radius: TANK_RADIUS * 1.3,
         exploding: false,
@@ -2865,13 +2884,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         }
         const direction = payloadCart.teamIndex === 0 ? 1 : -1;
         payloadCart.distance = Math.max(payloadCart.track.start, Math.min(payloadCart.track.end,
-          payloadCart.distance + direction * payloadSpeedForPlayers(payloadCart.pushers) * dt));
+          payloadCart.distance + direction * payloadSpeedForPlayers(payloadCart.pushers, gameOptions.payloadSpeedPercent) * dt));
         Object.assign(payloadCart, payloadPointAtDistance(payloadCart.track, payloadCart.distance));
         if ((payloadCart.teamIndex === 0 && payloadCart.distance >= payloadCart.track.end)
           || (payloadCart.teamIndex === 1 && payloadCart.distance <= payloadCart.track.start)) {
           finishPayloadMatch(payloadCart.teamIndex);
         }
-        // Track each side's distance along the curved route to the other base.
+        // Track each side's distance along the squared route to the other base.
         for (let team = 0; team < scoreNodes.length; team += 1) {
           const progress = payloadProgressForTeam(payloadCart.distance, payloadCart.track.midpoint,
             payloadCart.track.start, payloadCart.track.end, team);
@@ -4600,14 +4619,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (decisionDue && target && brain.targetKind === 'enemy' && !hasSight && !dodging
       && !tank.power && brain.sprayShotsLeft <= 0 && simTime >= brain.bankShotCooldownUntil) {
       brain.bankShotCooldownUntil = simTime + randomBetween(1.8, 2.8);
-      if (Math.random() < .3) {
-        const bankAngle = findBankShotAngle(tank, target, maze);
-        if (bankAngle !== null) {
-          brain.bankShotAngle = bankAngle;
-          brain.bankShotTarget = brain.targetPlayer;
-          brain.bankShotUntil = simTime + randomBetween(.55, .85);
-          brain.bankShotCooldownUntil = simTime + randomBetween(5, 8);
-        }
+      const bankAngle = findBankShotAngle(tank, target, maze);
+      if (bankAngle !== null) {
+        brain.bankShotAngle = bankAngle;
+        brain.bankShotTarget = brain.targetPlayer;
+        brain.bankShotUntil = simTime + randomBetween(.9, 1.35);
+        brain.bankShotCooldownUntil = simTime + randomBetween(3.2, 5.2);
       }
     }
     const bankShotActive = Boolean(target && !hasSight && brain.bankShotTarget === brain.targetPlayer
@@ -5299,7 +5316,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (wasPaused !== isGamePaused) playSound('pause');
     return isGamePaused;
   }
-  function onBlur() { pauseGame(); }
+  function onBlur() {
+    if (gameOptions.ignoreFullscreenTransitionBlur?.()) return;
+    pauseGame();
+  }
   function onFocus() { resumeGame(); }
   function onVisibilityChange() { if (document.hidden) pauseGame(); else resumeGame(); }
 
