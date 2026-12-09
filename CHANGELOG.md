@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.2.0
+
+- Added Payload, a two-team escort mode with Solo, Duos, Trios, and Squad formats; bots fill open team slots.
+- Built a dark mine arena with a two-entry central keep, a straight rail route, crystal mines at either end, and clear corner spawn markers.
+- Added a crystal cart with a softly animated capture ring that follows its position and takes the controlling team's color.
+- The cart stops when nobody is escorting it or both teams contest it; each teammate in the ring increases its speed by 25%.
+- Added team progress cards, a delivery win condition, and per-player escort-time and takedown stats.
+- Updated bots to escort the cart or fight nearby threats, and included Payload in spawn protection and respawn settings.
+- Power-up spawn frequency now increases by 2% per participant; objective modes also receive the requested 33% spawn boost.
+- Added varied, seeded map layouts and kept the setup preview on the same layout that starts the match; returning home rolls a fresh layout.
+- Made Survival maps less dense while keeping their routes connected, and broadened the layout presets for other modes.
+- Improved Flag Capture bots with group rallies, better defender positioning, and safer decisions around the opposing base.
+- Improved Gladiator bots' target selection when an opponent controls the hill.
+- Improved Soul Hunter bots' banking decisions when carrying souls, under pressure, or low on ammunition.
+- Bots now retreat toward safer ground while reloading in every mode.
+- Match-end tank portraits now use the actual in-game tank drawing; crowded matches use compact result cards.
+- Particle limits scale with player count to keep large matches smoother.
+- Added saved sliders for tank movement speed, flag-carrier speed, and Speed power-up strength; the default boost remains 25% for 8 seconds.
+- Added visible default-value ticks to every Settings slider and a one-click reset for gameplay settings.
+- Expanded map, Payload rules, spawn, and Electron gameplay soak coverage; fixed a renderer crash found during the 24-bot soak.
+
 ## 2.1.10
 
 - Replaced the top-down tank icons on the match results screen with front-facing, color-matched tank portraits inspired by the reference.

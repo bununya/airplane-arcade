@@ -29,6 +29,12 @@ async function startMode(mode) {
   await evaluate(`document.querySelector('[data-game="${mode}"]').click()`);
   await evaluate(`document.getElementById('startButton').click()`);
   await waitFor("document.querySelector('.tanks-canvas') && !document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+  if (mode === 'payload') {
+    assert.equal(await evaluate("document.querySelectorAll('.tanks-player').length"), 2,
+      'Payload has one progress card for each team');
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.tanks-player-score')).map(node => node.textContent)"), ['0%', '0%'],
+      'Payload progress starts at the midpoint');
+  }
   await pause(3200);
   const pausedLabel = await evaluate("document.getElementById('otherPause').textContent");
   assert.equal(pausedLabel, 'PAUSE', `${mode}: pause button starts in its ready state`);
@@ -82,6 +88,11 @@ app.whenReady().then(async () => {
       const reloadTime = document.getElementById('reloadTime');
       reloadTime.value = '1.7';
       reloadTime.dispatchEvent(new Event('input', { bubbles: true }));
+      for (const [id, value] of [['tankSpeed', '130'], ['flagCarrierSpeed', '70'], ['speedBoostStrength', '150']]) {
+        const slider = document.getElementById(id);
+        slider.value = value;
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      }
       const cooldown = document.getElementById('shotCooldownToggle');
       if (cooldown.getAttribute('aria-checked') !== 'false') cooldown.click();
     `);
@@ -89,19 +100,26 @@ app.whenReady().then(async () => {
     assert.equal(preferences.players, 1, 'player count is saved');
     assert.equal(preferences.soundVolume, .42, 'sound level is saved');
     assert.equal(preferences.bulletReloadSeconds, 1.7, 'reload time is saved');
+    assert.equal(preferences.tankSpeedPercent, 130, 'tank speed is saved');
+    assert.equal(preferences.flagCarrierSpeedPercent, 70, 'flag carrier speed is saved');
+    assert.equal(preferences.speedBoostPercent, 150, 'Speed power-up strength is saved');
     assert.equal(preferences.shotCooldownEnabled, false, 'shot cooldown toggle is saved');
     await windowRef.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
     await waitFor('Boolean(window.tanksCollection)');
     assert.equal(await evaluate("document.querySelector('[data-count=\"1\"]').classList.contains('selected')"), true, 'player count survives relaunch');
     assert.equal(await evaluate("document.getElementById('soundVolume').value"), '42', 'volume survives relaunch');
     assert.equal(await evaluate("document.getElementById('reloadTime').value"), '1.7', 'reload time survives relaunch');
+    assert.equal(await evaluate("document.getElementById('tankSpeed').value"), '130', 'tank speed survives relaunch');
+    assert.equal(await evaluate("document.getElementById('flagCarrierSpeed').value"), '70', 'flag carrier speed survives relaunch');
+    assert.equal(await evaluate("document.getElementById('speedBoostStrength').value"), '150', 'Speed power-up strength survives relaunch');
+    assert.equal(await evaluate("document.querySelectorAll('.range-default-mark').length"), 7, 'every Settings slider marks its default');
     assert.equal(await evaluate("document.getElementById('shotCooldownToggle').getAttribute('aria-checked')"), 'false', 'shot cooldown setting survives relaunch');
     await evaluate("document.getElementById('soundSetup').click()");
     assert.equal(await evaluate("document.getElementById('soundSetup').getAttribute('aria-pressed')"), 'true', 'mute button updates its state');
     await evaluate("document.getElementById('soundSettingsToggle').click()");
     assert.equal(await evaluate("document.getElementById('soundSetup').getAttribute('aria-pressed')"), 'false', 'settings can restore sound');
 
-    for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soul']) await startMode(mode);
+    for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soul', 'payload']) await startMode(mode);
 
     await evaluate(`
       document.querySelector('[data-game="battle"]').click();

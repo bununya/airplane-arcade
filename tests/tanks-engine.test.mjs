@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{ startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, CONTROL_PROFILES \};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -25,8 +25,10 @@ test('all map sizes and match-scale layouts generate connected, symmetric mazes'
   let seed = 101;
   for (const sizeName of Object.keys(engine.MAP_SIZES)) {
     for (const players of [2, 8, 25]) {
-      for (const mode of ['battle', 'objective', 'soccer']) {
-        const maze = engine.createMaze(sizeName, seed++, players, mode === 'objective', mode === 'soccer');
+      for (const mode of ['battle', 'objective', 'soccer', 'payload']) {
+        const payload = mode === 'payload';
+        const maze = engine.createMaze(sizeName, seed++, players, mode === 'objective' || payload,
+          mode === 'soccer', false, false, false, false, payload);
         assertMazeStructure(maze);
         if (mode === 'soccer') {
           for (let row = 0; row < maze.rows; row += 1) {
@@ -86,6 +88,74 @@ test('Flag Capture keeps connected layouts while opening fewer extra passages', 
     const routes = engine.getMazeRouteField(flagMap, { col: 0, row: 0 });
     assert.ok([...routes.distances].every((distance) => distance >= 0), `Flag Capture disconnected at seed ${seed}`);
   }
+});
+
+test('Payload keeps the central two-entry keep connected across seeds', () => {
+  for (let seed = 1; seed <= 36; seed += 1) {
+    const maze = engine.createMaze('tiny', seed * 3181, 8, true, false, false, false, false, false, true);
+    assertMazeStructure(maze);
+    assert.equal(maze.payloadMode, true);
+    const centerRow = Math.floor(maze.rows / 2);
+    const keepWidth = maze.cols % 2 ? 5 : 6;
+    const keepHeight = maze.rows % 2 ? 3 : 2;
+    const leftCol = Math.max(1, Math.floor((maze.cols - keepWidth) / 2));
+    const rightCol = Math.min(maze.cols - 2, leftCol + keepWidth - 1);
+    const topRow = Math.max(1, Math.floor((maze.rows - keepHeight) / 2));
+    const bottomRow = Math.min(maze.rows - 2, topRow + keepHeight - 1);
+    const entranceRows = maze.rows % 2 ? [centerRow] : [centerRow - 1, centerRow];
+    for (let col = leftCol; col <= rightCol; col += 1) {
+      assert.equal(maze.grid[topRow][col].top, true);
+      assert.equal(maze.grid[bottomRow][col].bottom, true);
+    }
+    for (let row = topRow; row <= bottomRow; row += 1) {
+      assert.equal(maze.grid[row][leftCol].left, !entranceRows.includes(row));
+      assert.equal(maze.grid[row][rightCol].right, !entranceRows.includes(row));
+    }
+    const routes = engine.getMazeRouteField(maze, { col: 0, row: 0 });
+    assert.ok([...routes.distances].every((distance) => distance >= 0), `Payload disconnected at seed ${seed}`);
+  }
+});
+
+test('Payload supports one to four players on each side of the map', () => {
+  const maze = engine.createMaze('tiny', 717, 8, true, false, false, false, false, false, true);
+  for (const teamSize of [1, 2, 3, 4]) {
+    const spawns = engine.choosePayloadSpawnCells(maze, teamSize);
+    assert.equal(spawns.length, teamSize * 2);
+    for (const team of [0, 1]) {
+      const members = spawns.filter((spawn) => spawn.teamIndex === team);
+      assert.equal(members.length, teamSize);
+      assert.ok(members.every(({ col }) => team === 0 ? col < maze.cols / 2 : col >= maze.cols / 2));
+      assert.ok(members.every(({ row }) => team === 0 ? row < maze.rows / 2 : row >= maze.rows / 2));
+    }
+  }
+});
+
+test('Payload stops when empty or contested and adds 25 percent speed per pusher', () => {
+  assert.deepEqual(engine.payloadCaptureState([]), { teamIndex: null, contested: false });
+  assert.deepEqual(engine.payloadCaptureState([0, 0, 0]), { teamIndex: 0, contested: false });
+  assert.deepEqual(engine.payloadCaptureState([0, 1]), { teamIndex: null, contested: true });
+  assert.equal(engine.payloadSpeedForPlayers(1), 17.5);
+  assert.equal(engine.payloadSpeedForPlayers(4), 28);
+  assert.equal(engine.payloadProgressForTeam(50, 50, 0, 100, 0), 0);
+  assert.equal(engine.payloadProgressForTeam(100, 50, 0, 100, 0), 100);
+  assert.equal(engine.payloadProgressForTeam(0, 50, 0, 100, 1), 100);
+});
+
+test('power-up spawn chance accounts for the full roster in every mode', () => {
+  assert.equal(engine.powerupSpawnRate(1), 1.02);
+  assert.equal(engine.powerupSpawnRate(24), 1.48);
+  assert.equal(engine.powerupSpawnRate(0, true), 4 / 3);
+  assert.ok(Math.abs(engine.powerupSpawnRate(6, true) - (4 / 3) * 1.12) < 1e-12);
+});
+
+test('movement settings change tank speed, flag speed, and Speed power-up strength', () => {
+  const map = { movementScale: 1 };
+  assert.equal(engine.tankMaxSpeed({}, map), 198);
+  assert.equal(engine.tankMaxSpeed({ movementSpeedMultiplier: 1.25 }, map), 247.5);
+  assert.ok(Math.abs(engine.tankMaxSpeed({ carryingFlag: true }, map) - 168.3) < 1e-9);
+  assert.ok(Math.abs(engine.tankMaxSpeed({ movementSpeedMultiplier: 1.2, carryingFlag: true, flagSpeedMultiplier: .7 }, map) - 166.32) < 1e-9);
+  assert.equal(engine.speedBoostScale(125), 1.25);
+  assert.equal(engine.speedBoostScale(300), 2);
 });
 
 test('Soul Hunter FFA bases keep a full grid cell between every pair', () => {

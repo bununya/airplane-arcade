@@ -7,7 +7,8 @@ const modeNames = {
   survival: 'SURVIVAL',
   hill: 'GLADIATOR',
   ctf: 'FLAG CAPTURE',
-  soul: 'SOUL HUNTER'
+  soul: 'SOUL HUNTER',
+  payload: 'PAYLOAD'
 };
 const teamCount = 4;
 let selectedTanksMode = 'battle';
@@ -17,6 +18,7 @@ let battleTeamSize = 0;
 let battleRoundsToWin = 8;
 let objectiveTeamSize = 2;
 let ctfTeamSize = 1;
+let payloadTeamSize = 1;
 let objectiveMatchDuration = 180;
 let soulTeamSize = 0;
 let botCountTouched = false;
@@ -25,6 +27,7 @@ const defaultControlIds = ['wasd', 'arrows', 'mouse'];
 const selectedControlIds = [...defaultControlIds];
 let activeMode = null;
 let activeGame = null;
+let previewMapSeed = (Math.random() * 0xffffffff) >>> 0 || 1;
 const PREFERENCES_KEY = 'tanks.setup.preferences.v1';
 let storedPreferences = {};
 try { storedPreferences = JSON.parse(localStorage.getItem(PREFERENCES_KEY) || '{}') || {}; }
@@ -38,6 +41,7 @@ battleTeamSize = [0, 2, 3].includes(Number(storedPreferences.battleTeamSize)) ? 
 battleRoundsToWin = Math.max(1, Math.min(20, Number(storedPreferences.battleRounds) || 8));
 objectiveTeamSize = Number(storedPreferences.objectiveTeamSize) === 1 ? 1 : 2;
 ctfTeamSize = [1, 2, 3, 4].includes(Number(storedPreferences.ctfTeamSize)) ? Number(storedPreferences.ctfTeamSize) : 1;
+payloadTeamSize = [1, 2, 3, 4].includes(Number(storedPreferences.payloadTeamSize)) ? Number(storedPreferences.payloadTeamSize) : 1;
 objectiveMatchDuration = Math.max(30, Math.min(300, Number(storedPreferences.objectiveDuration) || 180));
 soulTeamSize = Number(storedPreferences.soulTeamSize) === 2 ? 2 : 0;
 let bulletReloadSeconds = Math.max(.1, Math.min(5, Number(storedPreferences.bulletReloadSeconds) || 3));
@@ -46,6 +50,9 @@ let respawnDelaySeconds = Math.max(.5, Math.min(5, Number(storedPreferences.resp
 const savedSpawnProtectionSeconds = Number(storedPreferences.spawnProtectionSeconds);
 let spawnProtectionSeconds = Math.max(0, Math.min(5,
   Number.isFinite(savedSpawnProtectionSeconds) ? savedSpawnProtectionSeconds : 1.1));
+let tankSpeedPercent = Math.max(50, Math.min(150, Number(storedPreferences.tankSpeedPercent) || 100));
+let flagCarrierSpeedPercent = Math.max(50, Math.min(100, Number(storedPreferences.flagCarrierSpeedPercent) || 85));
+let speedBoostPercent = Math.max(100, Math.min(200, Number(storedPreferences.speedBoostPercent) || 125));
 if (Array.isArray(storedPreferences.colors)) storedPreferences.colors.slice(0, 3).forEach((value, index) => {
   selectedTankColors[index] = Math.max(0, Math.min(PALETTES.length - 1, Number(value) || 0));
 });
@@ -71,9 +78,9 @@ function savePreferences() {
     localStorage.setItem(PREFERENCES_KEY, JSON.stringify({
       mode: selectedTanksMode, players: selectedTanksPlayerCount, bots: selectedBotCount,
       battleTeamSize, battleRounds: battleRoundsToWin,
-      objectiveTeamSize, ctfTeamSize, objectiveDuration: objectiveMatchDuration, soulTeamSize, colors: selectedTankColors,
+      objectiveTeamSize, ctfTeamSize, payloadTeamSize, objectiveDuration: objectiveMatchDuration, soulTeamSize, colors: selectedTankColors,
       controls: selectedControlIds, bulletReloadSeconds, shotCooldownEnabled,
-      respawnDelaySeconds, spawnProtectionSeconds,
+      respawnDelaySeconds, spawnProtectionSeconds, tankSpeedPercent, flagCarrierSpeedPercent, speedBoostPercent,
       soundVolume: soundManager.volume, soundMuted: soundManager.muted
     }));
   } catch { /* Keep settings usable when local storage is disabled. */ }
@@ -109,12 +116,14 @@ function isTimedMode() {
 
 function currentTeamCount() {
   if (selectedTanksMode === 'ctf') return 2;
+  if (selectedTanksMode === 'payload') return 2;
   return teamCount;
 }
 
 function currentTeamSize() {
   if (selectedTanksMode === 'battle') return battleTeamSize;
   if (selectedTanksMode === 'ctf') return ctfTeamSize;
+  if (selectedTanksMode === 'payload') return payloadTeamSize;
   if (isObjectiveMode()) return objectiveTeamSize;
   if (selectedTanksMode === 'soul') return soulTeamSize;
   return 0;
@@ -133,6 +142,7 @@ function formatDuration(seconds) {
 function maxHumanPlayers() {
   if (selectedTanksMode === 'survival') return 3;
   if (selectedTanksMode === 'ctf') return ctfTeamSize === 1 ? 2 : Math.min(3, ctfTeamSize);
+  if (selectedTanksMode === 'payload') return payloadTeamSize === 1 ? 2 : Math.min(3, payloadTeamSize);
   if (selectedTanksMode === 'soul' && currentTeamSize() === 2) return 2;
   const size = currentTeamSize();
   if (!size || size === 1) return 3;
@@ -142,8 +152,9 @@ function maxHumanPlayers() {
 function botLimits() {
   const size = currentTeamSize();
   if (selectedTanksMode === 'survival') return { min: 0, max: 0 };
-  if (selectedTanksMode === 'ctf') {
-    const required = Math.max(0, 2 * ctfTeamSize - selectedTanksPlayerCount);
+  if (selectedTanksMode === 'ctf' || selectedTanksMode === 'payload') {
+    const size = selectedTanksMode === 'ctf' ? ctfTeamSize : payloadTeamSize;
+    const required = Math.max(0, 2 * size - selectedTanksPlayerCount);
     return { min: required, max: required };
   }
   if (!size) return { min: selectedTanksPlayerCount === 1 ? 1 : 0, max: 24 };
@@ -154,7 +165,10 @@ function botLimits() {
 
 function defaultBotCount() {
   if (selectedTanksMode === 'survival') return 0;
-  if (selectedTanksMode === 'ctf') return Math.max(0, 2 * ctfTeamSize - selectedTanksPlayerCount);
+  if (selectedTanksMode === 'ctf' || selectedTanksMode === 'payload') {
+    const size = selectedTanksMode === 'ctf' ? ctfTeamSize : payloadTeamSize;
+    return Math.max(0, 2 * size - selectedTanksPlayerCount);
+  }
   const size = currentTeamSize();
   if (!size) return selectedTanksPlayerCount === 1 ? 1 : 0;
   return Math.min(24, currentTeamCount() * size - selectedTanksPlayerCount);
@@ -166,8 +180,9 @@ function drawTanksSetupPreview() {
   const survival = mode === 'survival';
   drawTanksPreview($('tanksPreviewCanvas'), 'tiny', selectedTanksPlayerCount,
     survival ? Math.max(2, selectedTanksPlayerCount) : selectedBotCount, selectedTankColors,
-    { mode, survival, objectiveMode: mode === 'hill' || mode === 'ctf', soulMode: mode === 'soul',
-      teamMode: teamSize > 0, teamSize: teamSize || 1, teamCount: currentTeamCount() });
+    { mode, survival, objectiveMode: mode === 'hill' || mode === 'ctf' || mode === 'payload',
+      payloadMode: mode === 'payload', soulMode: mode === 'soul',
+      teamMode: teamSize > 0, teamSize: teamSize || 1, teamCount: currentTeamCount(), mapSeed: previewMapSeed });
   $('previewModeLabel').textContent = modeNames[mode];
 }
 
@@ -203,6 +218,10 @@ function modeCopy() {
     eyebrow: soulTeamSize === 2 ? 'SOUL HUNTER · DUOS' : 'SOUL HUNTER · FREE FOR ALL',
     description: 'Bank carried souls at your flag. A kill steals carried souls and adds one.'
   };
+  if (selectedTanksMode === 'payload') return {
+    eyebrow: `PAYLOAD · ${['', 'SOLO', 'DUOS', 'TRIOS', 'SQUAD'][payloadTeamSize]}`,
+    description: 'Push the crystal cart into the opposing mine. A contested cart stops.'
+  };
   if (battleTeamSize === 2) return {
     eyebrow: 'BATTLE · DUOS',
     description: 'Four teams of two. Last team standing earns the point.'
@@ -230,6 +249,8 @@ function refreshModeCopy() {
       ? `${currentTeamCount()} teams of 2 · Bots fill open slots.`
     : selectedTanksMode === 'ctf'
       ? `Two teams of ${currentTeamSize()} · Bots fill the open slots.`
+    : selectedTanksMode === 'payload'
+      ? `Two teams of ${payloadTeamSize} · Bots fill open slots.`
     : isObjectiveMode()
       ? `${currentTeamCount()} ${currentTeamSize() === 1 ? 'solo teams' : `teams of ${currentTeamSize()}`} · Bots fill open slots.`
       : `${currentTeamCount()} teams of ${currentTeamSize()} · Bots fill open slots.`;
@@ -240,7 +261,7 @@ function refreshModeCopy() {
     : selectedTanksMode === 'survival' ? 'PLAY SURVIVAL <span>↗</span>'
       : selectedTanksMode === 'hill' ? 'PLAY GLADIATOR <span>↗</span>'
         : selectedTanksMode === 'ctf' ? 'PLAY FLAG CAPTURE <span>↗</span>'
-          : 'PLAY SOUL HUNTER <span>↗</span>';
+          : selectedTanksMode === 'payload' ? 'PLAY PAYLOAD <span>↗</span>' : 'PLAY SOUL HUNTER <span>↗</span>';
   $('otherGameTitle').textContent = modeNames[selectedTanksMode];
 }
 
@@ -255,12 +276,12 @@ function refreshFormatOptions() {
     const size = Number(button.dataset.teamSize);
     const visible = battle ? [0, 2, 3].includes(size)
       : selectedTanksMode === 'soul' ? [0, 2].includes(size)
-        : selectedTanksMode === 'ctf' ? [1, 2, 3, 4].includes(size)
+      : selectedTanksMode === 'ctf' || selectedTanksMode === 'payload' ? [1, 2, 3, 4].includes(size)
           : [1, 2].includes(size);
     button.classList.toggle('is-hidden', !visible);
     button.textContent = battle ? size === 0 ? 'FREE FOR ALL' : size === 2 ? 'DUOS' : 'TRIOS'
       : selectedTanksMode === 'soul' ? size === 0 ? 'FREE FOR ALL' : 'DUOS'
-        : selectedTanksMode === 'ctf' ? ['','SOLO · 1V1','DUOS · 2V2','TRIOS · 3V3','SQUAD · 4V4'][size]
+        : selectedTanksMode === 'ctf' || selectedTanksMode === 'payload' ? ['','SOLO · 1V1','DUOS · 2V2','TRIOS · 3V3','SQUAD · 4V4'][size]
           : size === 1 ? 'SOLO' : 'DUOS';
     const selected = size === currentTeamSize();
     button.classList.toggle('selected', selected);
@@ -278,8 +299,8 @@ function refreshBotOptions() {
   $('tanksBotCount').min = String(min);
   $('tanksBotCount').max = String(max);
   $('tanksBotCount').value = String(selectedBotCount);
-  $('tanksBotCount').readOnly = selectedTanksMode === 'ctf';
-  $('tanksBotCount').labels[0].textContent = selectedTanksMode === 'ctf' ? 'AUTO' : 'COUNT';
+  $('tanksBotCount').readOnly = selectedTanksMode === 'ctf' || selectedTanksMode === 'payload';
+  $('tanksBotCount').labels[0].textContent = selectedTanksMode === 'ctf' || selectedTanksMode === 'payload' ? 'AUTO' : 'COUNT';
   $('tanksBotSetting').classList.toggle('is-hidden', selectedTanksMode === 'survival');
   drawTanksSetupPreview();
   refreshModeCopy();
@@ -394,6 +415,7 @@ function changeTeamFormat(size) {
   if (selectedTanksMode === 'battle') battleTeamSize = [0, 2, 3].includes(size) ? size : 0;
   else if (selectedTanksMode === 'soul') soulTeamSize = size === 2 ? 2 : 0;
   else if (selectedTanksMode === 'ctf') ctfTeamSize = [1, 2, 3, 4].includes(size) ? size : 1;
+  else if (selectedTanksMode === 'payload') payloadTeamSize = [1, 2, 3, 4].includes(size) ? size : 1;
   else if (isObjectiveMode()) objectiveTeamSize = size === 1 ? 1 : 2;
   botCountTouched = false;
   selectedTanksPlayerCount = Math.min(selectedTanksPlayerCount, maxHumanPlayers());
@@ -413,6 +435,8 @@ function returnToSetup() {
   $('otherPause').textContent = 'PAUSE';
   $('otherPause').setAttribute('aria-pressed', 'false');
   window.tanks?.setFullscreen(false);
+  previewMapSeed = (Math.random() * 0xffffffff) >>> 0 || 1;
+  drawTanksSetupPreview();
 }
 
 function startCurrent() {
@@ -433,8 +457,10 @@ function startCurrent() {
     selectedControlIds, selectedBotCount, selectedTankColors,
     { mode: selectedTanksMode, teamSize, teamCount: currentTeamCount(), matchDurationSeconds: objectiveMatchDuration,
       targetWins: battleRoundsToWin,
+      mapSeed: previewMapSeed,
       reloadSeconds: bulletReloadSeconds, shotCooldownEnabled,
       respawnDelaySeconds, spawnProtectionSeconds,
+      tankSpeedPercent, flagCarrierSpeedPercent, speedBoostPercent,
       playSound: (kind) => soundManager.play(kind),
       onPauseState: (paused) => {
         $('otherPause').textContent = paused ? 'RESUME' : 'PAUSE';
@@ -542,6 +568,41 @@ $('spawnProtection').addEventListener('input', (event) => {
   spawnProtectionSeconds = Math.max(0, Math.min(5, Number(event.currentTarget.value) || 0));
   $('spawnProtectionValue').textContent = `${spawnProtectionSeconds.toFixed(1)}s`;
 });
+$('tankSpeed').addEventListener('input', (event) => {
+  tankSpeedPercent = Math.max(50, Math.min(150, Number(event.currentTarget.value) || 100));
+  $('tankSpeedValue').textContent = `${tankSpeedPercent}%`;
+});
+$('flagCarrierSpeed').addEventListener('input', (event) => {
+  flagCarrierSpeedPercent = Math.max(50, Math.min(100, Number(event.currentTarget.value) || 50));
+  $('flagCarrierSpeedValue').textContent = `${flagCarrierSpeedPercent}%`;
+});
+$('speedBoostStrength').addEventListener('input', (event) => {
+  speedBoostPercent = Math.max(100, Math.min(200, Number(event.currentTarget.value) || 100));
+  $('speedBoostStrengthValue').textContent = `${speedBoostPercent}%`;
+});
+$('resetGameplaySettings').addEventListener('click', () => {
+  bulletReloadSeconds = 3;
+  shotCooldownEnabled = true;
+  respawnDelaySeconds = 2.2;
+  spawnProtectionSeconds = 1.1;
+  tankSpeedPercent = 100;
+  flagCarrierSpeedPercent = 85;
+  speedBoostPercent = 125;
+  $('reloadTime').value = String(bulletReloadSeconds);
+  $('reloadTimeValue').textContent = `${bulletReloadSeconds.toFixed(1)}s`;
+  $('shotCooldownToggle').setAttribute('aria-checked', 'true');
+  $('respawnDelay').value = String(respawnDelaySeconds);
+  $('respawnDelayValue').textContent = `${respawnDelaySeconds.toFixed(1)}s`;
+  $('spawnProtection').value = String(spawnProtectionSeconds);
+  $('spawnProtectionValue').textContent = `${spawnProtectionSeconds.toFixed(1)}s`;
+  $('tankSpeed').value = String(tankSpeedPercent);
+  $('tankSpeedValue').textContent = `${tankSpeedPercent}%`;
+  $('flagCarrierSpeed').value = String(flagCarrierSpeedPercent);
+  $('flagCarrierSpeedValue').textContent = `${flagCarrierSpeedPercent}%`;
+  $('speedBoostStrength').value = String(speedBoostPercent);
+  $('speedBoostStrengthValue').textContent = `${speedBoostPercent}%`;
+  savePreferences();
+});
 document.addEventListener('input', savePreferences);
 document.addEventListener('change', savePreferences);
 document.addEventListener('click', savePreferences);
@@ -626,6 +687,12 @@ $('respawnDelay').value = String(respawnDelaySeconds);
 $('respawnDelayValue').textContent = `${respawnDelaySeconds.toFixed(1)}s`;
 $('spawnProtection').value = String(spawnProtectionSeconds);
 $('spawnProtectionValue').textContent = `${spawnProtectionSeconds.toFixed(1)}s`;
+$('tankSpeed').value = String(tankSpeedPercent);
+$('tankSpeedValue').textContent = `${tankSpeedPercent}%`;
+$('flagCarrierSpeed').value = String(flagCarrierSpeedPercent);
+$('flagCarrierSpeedValue').textContent = `${flagCarrierSpeedPercent}%`;
+$('speedBoostStrength').value = String(speedBoostPercent);
+$('speedBoostStrengthValue').textContent = `${speedBoostPercent}%`;
 Array.from($('tanksSettings').querySelectorAll('[data-player-control]')).forEach((select, index) => {
   select.value = selectedControlIds[index];
 });

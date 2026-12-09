@@ -1,5 +1,5 @@
-Tanks 2.1.10 gives the results screen larger, front-facing tank portraits in each player's color, adds saved sliders for respawn delay and spawn protection, and gives Soul Hunter duos a little more room around their four corner bases.
+Tanks 2.2.0 adds Payload, a two-team crystal minecart escort mode with four team sizes, bots that escort and defend, a contested capture ring, and per-player escort stats. The straight rail line passes through a dark central keep with two entrances; the cart stops when it is neutral or contested and reaches a win only at the opposing mine.
 
-Tanks 2.1.9 added an adjustable 0.1–5 second reload time and a shot-cooldown switch. Rapid Fire halves both cooldown times. Result cards show each player's personal points and flag captures, with Back to Home buttons.
+This release also improves bot tactics, expands map variation, makes large result screens easier to read, scales particle load for crowded games, and increases power-up frequency by 2% per participant (plus the objective-mode boost). Settings now include tank speed, flag-carrier speed, and Speed power-up strength sliders, with default ticks shown on every slider. See CHANGELOG.md for the complete list of changes.
 
 The Windows x64 installer checks for updates automatically. View download progress in Settings and restart when ready to install.

@@ -1,6 +1,6 @@
 # Tanks
 
-Tanks is a local multiplayer tank game for Windows. Choose Battle, Survival, Gladiator, Flag Capture, or Soul Hunter, set the player and bot counts, and jump into a match.
+Tanks is a local multiplayer tank game for Windows. Choose Battle, Survival, Gladiator, Flag Capture, Soul Hunter, or Payload, set the player and bot counts, and jump into a match.
 
 ## Modes
 
@@ -9,8 +9,9 @@ Tanks is a local multiplayer tank game for Windows. Choose Battle, Survival, Gla
 - **Gladiator:** Choose Solo or Duos across four teams. Respawn after being eliminated; hold the crown zone for 5 points per second and earn 5 points for a takedown.
 - **Flag Capture:** Choose Solo (1v1), Duos (2v2), Trios (3v3), or Squad (4v4). Bots fill the selected teams around your local players.
 - **Soul Hunter:** Play free-for-all or Duos. Kills add a carried soul, and the killer steals your unbanked souls. Return to your colored flag to bank souls as points before the match timer ends. Each soul slows its carrier by 5%, and the carried count stays visible above the tank.
+- **Payload:** Play Solo, Duos, Trios, or Squad. Escort the crystal cart to the other team's mine. It moves only while one team controls its ring, pauses when contested, and moves 25% faster for every teammate escorting it.
 
-Gladiator and Flag Capture show team scores along the bottom, put teams in separate corners, and open a wide area around their bases and objectives. Match results use simple colored cards with tank art, scores, and kills. Pick the number of local players and bots before each match. Human controls and colors can be selected in setup. Bots always use their hardest behavior. Match setup settings are saved between launches. Pause with the in-game button or Escape to continue playing or return to modes; sound effects can be muted or adjusted in Settings. Settings credits @bununya on Discord and GitHub. Your own shots never eliminate you, and power-up spawn frequency increases by 1% per participant.
+Gladiator and Flag Capture show team scores along the bottom, put teams in separate corners, and open a wide area around their bases and objectives. Match results use colored cards with in-game tank portraits, scores, and kills. Pick the number of local players and bots before each match. Human controls and colors can be selected in setup. Bots always use their hardest behavior. Match setup settings are saved between launches. Settings let you tune tank speed, flag-carrier speed, and the Speed power-up strength; gold ticks show each slider's default. Pause with the in-game button or Escape to continue playing or return home; sound effects can be muted or adjusted in Settings. Settings credits @bununya on Discord and GitHub. Your own shots never eliminate you, and power-up spawn frequency increases by 2% per participant, with a further boost in objective modes.
 
 ## Get Tanks for Windows
 

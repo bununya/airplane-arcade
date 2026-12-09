@@ -21,6 +21,7 @@
         <button type="button" class="game-mode-tab" data-game="hill" aria-pressed="false">GLADIATOR</button>
         <button type="button" class="game-mode-tab" data-game="ctf" aria-pressed="false">FLAG CAPTURE</button>
         <button type="button" class="game-mode-tab" data-game="soul" aria-pressed="false">SOUL HUNTER</button>
+        <button type="button" class="game-mode-tab" data-game="payload" aria-pressed="false">PAYLOAD</button>
       </nav>
       <button id="soundSetup" class="sound-button" type="button" aria-label="Mute sound" aria-pressed="false" title="Mute sound">♫</button>
       <button id="settingsNav" class="settings-nav-button" type="button" aria-label="Open settings" title="Settings"><span aria-hidden="true">⚙</span></button>
@@ -111,12 +112,25 @@
         <section class="audio-settings" aria-labelledby="audioSettingsHeading">
           <div class="update-title-row"><div><span class="setting-title">GAMEPLAY</span><h2 id="audioSettingsHeading">Sound</h2></div><button id="soundSettingsToggle" class="sound-settings-toggle" type="button" aria-pressed="false">SOUND ON</button></div>
           <label class="audio-volume-label" for="soundVolume">VOLUME <strong id="soundVolumeValue">70%</strong></label>
-          <input id="soundVolume" type="range" min="0" max="100" step="1" value="70" aria-label="Sound volume">
+          <div class="range-with-default" style="--default-position:70%"><input id="soundVolume" type="range" min="0" max="100" step="1" value="70" aria-label="Sound volume"><span class="range-default-mark" title="Default: 70%" aria-label="Default value: 70%"></span></div>
+        </section>
+        <section class="audio-settings movement-settings" aria-labelledby="movementSettingsHeading">
+          <div class="update-title-row"><div><span class="setting-title">GAMEPLAY</span><h2 id="movementSettingsHeading">Movement</h2></div></div>
+          <label class="audio-volume-label" for="tankSpeed">TANK SPEED <strong id="tankSpeedValue">100%</strong></label>
+          <div class="range-with-default" style="--default-position:50%"><input id="tankSpeed" type="range" min="50" max="150" step="5" value="100" aria-label="Tank movement speed"><span class="range-default-mark" title="Default: 100%" aria-label="Default value: 100%"></span></div>
+          <div class="range-ends"><span>50%</span><span>150%</span></div>
+          <label class="audio-volume-label settings-slider-label" for="flagCarrierSpeed">FLAG CARRIER SPEED <strong id="flagCarrierSpeedValue">85%</strong></label>
+          <div class="range-with-default" style="--default-position:70%"><input id="flagCarrierSpeed" type="range" min="50" max="100" step="5" value="85" aria-label="Speed while carrying a flag"><span class="range-default-mark" title="Default: 85%" aria-label="Default value: 85%"></span></div>
+          <div class="range-ends"><span>50%</span><span>100%</span></div>
+          <label class="audio-volume-label settings-slider-label" for="speedBoostStrength">SPEED POWER-UP <strong id="speedBoostStrengthValue">125%</strong></label>
+          <div class="range-with-default" style="--default-position:25%"><input id="speedBoostStrength" type="range" min="100" max="200" step="5" value="125" aria-label="Speed power-up strength"><span class="range-default-mark" title="Default: 125%" aria-label="Default value: 125%"></span></div>
+          <div class="range-ends"><span>100%</span><span>200%</span></div>
+          <p class="combat-settings-note">Speed power-ups last 8 seconds. Gold ticks mark default values.</p>
         </section>
         <section class="audio-settings combat-settings" aria-labelledby="combatSettingsHeading">
           <div class="update-title-row"><div><span class="setting-title">GAMEPLAY</span><h2 id="combatSettingsHeading">Combat</h2></div></div>
           <label class="audio-volume-label" for="reloadTime">RELOAD TIME <strong id="reloadTimeValue">3.0s</strong></label>
-          <input id="reloadTime" type="range" min="0.1" max="5" step="0.1" value="3" aria-label="Bullet reload time in seconds">
+          <div class="range-with-default" style="--default-position:59.2%"><input id="reloadTime" type="range" min="0.1" max="5" step="0.1" value="3" aria-label="Bullet reload time in seconds"><span class="range-default-mark" title="Default: 3.0s" aria-label="Default value: 3.0 seconds"></span></div>
           <div class="range-ends"><span>0.1s</span><span>5.0s</span></div>
           <div class="settings-switch-row">
             <div><strong>SHOT COOLDOWN</strong><span>Delay between shots</span></div>
@@ -125,12 +139,13 @@
           <p class="combat-settings-note">Rapid Fire halves the shot cooldown and reload time.</p>
           <div class="respawn-settings-divider"><span>RESPAWN MODES</span></div>
           <label class="audio-volume-label" for="respawnDelay">RESPAWN DELAY <strong id="respawnDelayValue">2.2s</strong></label>
-          <input id="respawnDelay" type="range" min="0.5" max="5" step="0.1" value="2.2" aria-label="Respawn delay in seconds">
+          <div class="range-with-default" style="--default-position:37.8%"><input id="respawnDelay" type="range" min="0.5" max="5" step="0.1" value="2.2" aria-label="Respawn delay in seconds"><span class="range-default-mark" title="Default: 2.2s" aria-label="Default value: 2.2 seconds"></span></div>
           <div class="range-ends"><span>0.5s</span><span>5.0s</span></div>
           <label class="audio-volume-label respawn-protection-label" for="spawnProtection">SPAWN PROTECTION <strong id="spawnProtectionValue">1.1s</strong></label>
-          <input id="spawnProtection" type="range" min="0" max="5" step="0.1" value="1.1" aria-label="Spawn protection in seconds">
+          <div class="range-with-default" style="--default-position:22%"><input id="spawnProtection" type="range" min="0" max="5" step="0.1" value="1.1" aria-label="Spawn protection in seconds"><span class="range-default-mark" title="Default: 1.1s" aria-label="Default value: 1.1 seconds"></span></div>
           <div class="range-ends"><span>0s</span><span>5.0s</span></div>
-          <p class="combat-settings-note">Used in Gladiator, Flag Capture, and Soul Hunter.</p>
+          <p class="combat-settings-note">Used in respawn modes, including Payload.</p>
+          <button id="resetGameplaySettings" class="settings-reset-button" type="button">RESET GAMEPLAY SETTINGS</button>
         </section>
         <footer class="settings-credit">Made by <strong>@bununya</strong> on Discord and GitHub</footer>
       </section>
