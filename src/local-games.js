@@ -16,6 +16,7 @@ let selectedBotCount = 0;
 let battleTeamSize = 0;
 let battleRoundsToWin = 8;
 let objectiveTeamSize = 2;
+let ctfTeamSize = 1;
 let objectiveMatchDuration = 180;
 let soulTeamSize = 0;
 let botCountTouched = false;
@@ -36,6 +37,7 @@ botCountTouched = Number.isFinite(Number(storedPreferences.bots));
 battleTeamSize = [0, 2, 3].includes(Number(storedPreferences.battleTeamSize)) ? Number(storedPreferences.battleTeamSize) : 0;
 battleRoundsToWin = Math.max(1, Math.min(20, Number(storedPreferences.battleRounds) || 8));
 objectiveTeamSize = Number(storedPreferences.objectiveTeamSize) === 1 ? 1 : 2;
+ctfTeamSize = [1, 2, 3, 4].includes(Number(storedPreferences.ctfTeamSize)) ? Number(storedPreferences.ctfTeamSize) : 1;
 objectiveMatchDuration = Math.max(30, Math.min(300, Number(storedPreferences.objectiveDuration) || 180));
 soulTeamSize = Number(storedPreferences.soulTeamSize) === 2 ? 2 : 0;
 if (Array.isArray(storedPreferences.colors)) storedPreferences.colors.slice(0, 3).forEach((value, index) => {
@@ -63,7 +65,7 @@ function savePreferences() {
     localStorage.setItem(PREFERENCES_KEY, JSON.stringify({
       mode: selectedTanksMode, players: selectedTanksPlayerCount, bots: selectedBotCount,
       battleTeamSize, battleRounds: battleRoundsToWin,
-      objectiveTeamSize, objectiveDuration: objectiveMatchDuration, soulTeamSize, colors: selectedTankColors,
+      objectiveTeamSize, ctfTeamSize, objectiveDuration: objectiveMatchDuration, soulTeamSize, colors: selectedTankColors,
       controls: selectedControlIds,
       soundVolume: soundManager.volume, soundMuted: soundManager.muted
     }));
@@ -105,7 +107,7 @@ function currentTeamCount() {
 
 function currentTeamSize() {
   if (selectedTanksMode === 'battle') return battleTeamSize;
-  if (selectedTanksMode === 'ctf') return 1;
+  if (selectedTanksMode === 'ctf') return ctfTeamSize;
   if (isObjectiveMode()) return objectiveTeamSize;
   if (selectedTanksMode === 'soul') return soulTeamSize;
   return 0;
@@ -123,7 +125,7 @@ function formatDuration(seconds) {
 
 function maxHumanPlayers() {
   if (selectedTanksMode === 'survival') return 3;
-  if (selectedTanksMode === 'ctf') return 2;
+  if (selectedTanksMode === 'ctf') return ctfTeamSize === 1 ? 2 : Math.min(3, ctfTeamSize);
   if (selectedTanksMode === 'soul' && currentTeamSize() === 2) return 2;
   const size = currentTeamSize();
   if (!size || size === 1) return 3;
@@ -134,8 +136,8 @@ function botLimits() {
   const size = currentTeamSize();
   if (selectedTanksMode === 'survival') return { min: 0, max: 0 };
   if (selectedTanksMode === 'ctf') {
-    const max = Math.max(0, 2 - selectedTanksPlayerCount);
-    return { min: selectedTanksPlayerCount === 1 ? 1 : 0, max };
+    const required = Math.max(0, 2 * ctfTeamSize - selectedTanksPlayerCount);
+    return { min: required, max: required };
   }
   if (!size) return { min: selectedTanksPlayerCount === 1 ? 1 : 0, max: 24 };
   const max = Math.min(24, currentTeamCount() * size - selectedTanksPlayerCount);
@@ -145,7 +147,7 @@ function botLimits() {
 
 function defaultBotCount() {
   if (selectedTanksMode === 'survival') return 0;
-  if (selectedTanksMode === 'ctf') return Math.max(0, 2 - selectedTanksPlayerCount);
+  if (selectedTanksMode === 'ctf') return Math.max(0, 2 * ctfTeamSize - selectedTanksPlayerCount);
   const size = currentTeamSize();
   if (!size) return selectedTanksPlayerCount === 1 ? 1 : 0;
   return Math.min(24, currentTeamCount() * size - selectedTanksPlayerCount);
@@ -188,7 +190,7 @@ function modeCopy() {
   };
   if (selectedTanksMode === 'ctf') return {
     eyebrow: 'FLAG CAPTURE',
-    description: 'Steal the other player’s flag and return it to your base to score.'
+    description: 'Steal the other team’s flag and return it to yours.'
   };
   if (selectedTanksMode === 'soul') return {
     eyebrow: soulTeamSize === 2 ? 'SOUL HUNTER · DUOS' : 'SOUL HUNTER · FREE FOR ALL',
@@ -220,7 +222,7 @@ function refreshModeCopy() {
     : selectedTanksMode === 'soul' && currentTeamSize() === 2
       ? `${currentTeamCount()} teams of 2 · Bots fill open slots.`
     : selectedTanksMode === 'ctf'
-      ? 'Two opposing players · bots fill an open side.'
+      ? `Two teams of ${currentTeamSize()} · Bots fill the open slots.`
     : isObjectiveMode()
       ? `${currentTeamCount()} ${currentTeamSize() === 1 ? 'solo teams' : `teams of ${currentTeamSize()}`} · Bots fill open slots.`
       : `${currentTeamCount()} teams of ${currentTeamSize()} · Bots fill open slots.`;
@@ -237,7 +239,7 @@ function refreshModeCopy() {
 
 function refreshFormatOptions() {
   const battle = selectedTanksMode === 'battle';
-  $('modeFormatSetting').classList.toggle('is-hidden', selectedTanksMode === 'survival' || selectedTanksMode === 'ctf');
+  $('modeFormatSetting').classList.toggle('is-hidden', selectedTanksMode === 'survival');
   $('battleRoundsSetting').classList.toggle('is-hidden', !battle);
   $('objectiveTimerSetting').classList.toggle('is-hidden', !isTimedMode());
   $('objectiveMatchDuration').value = String(objectiveMatchDuration);
@@ -246,11 +248,13 @@ function refreshFormatOptions() {
     const size = Number(button.dataset.teamSize);
     const visible = battle ? [0, 2, 3].includes(size)
       : selectedTanksMode === 'soul' ? [0, 2].includes(size)
-        : [1, 2].includes(size);
+        : selectedTanksMode === 'ctf' ? [1, 2, 3, 4].includes(size)
+          : [1, 2].includes(size);
     button.classList.toggle('is-hidden', !visible);
     button.textContent = battle ? size === 0 ? 'FREE FOR ALL' : size === 2 ? 'DUOS' : 'TRIOS'
       : selectedTanksMode === 'soul' ? size === 0 ? 'FREE FOR ALL' : 'DUOS'
-        : size === 1 ? 'SOLO' : 'DUOS';
+        : selectedTanksMode === 'ctf' ? ['','SOLO · 1V1','DUOS · 2V2','TRIOS · 3V3','SQUAD · 4V4'][size]
+          : size === 1 ? 'SOLO' : 'DUOS';
     const selected = size === currentTeamSize();
     button.classList.toggle('selected', selected);
     button.setAttribute('aria-pressed', String(selected));
@@ -267,6 +271,8 @@ function refreshBotOptions() {
   $('tanksBotCount').min = String(min);
   $('tanksBotCount').max = String(max);
   $('tanksBotCount').value = String(selectedBotCount);
+  $('tanksBotCount').readOnly = selectedTanksMode === 'ctf';
+  $('tanksBotCount').labels[0].textContent = selectedTanksMode === 'ctf' ? 'AUTO' : 'COUNT';
   $('tanksBotSetting').classList.toggle('is-hidden', selectedTanksMode === 'survival');
   drawTanksSetupPreview();
   refreshModeCopy();
@@ -380,8 +386,10 @@ function selectMode(mode) {
 function changeTeamFormat(size) {
   if (selectedTanksMode === 'battle') battleTeamSize = [0, 2, 3].includes(size) ? size : 0;
   else if (selectedTanksMode === 'soul') soulTeamSize = size === 2 ? 2 : 0;
+  else if (selectedTanksMode === 'ctf') ctfTeamSize = [1, 2, 3, 4].includes(size) ? size : 1;
   else if (isObjectiveMode()) objectiveTeamSize = size === 1 ? 1 : 2;
   botCountTouched = false;
+  selectedTanksPlayerCount = Math.min(selectedTanksPlayerCount, maxHumanPlayers());
   setDefaultBotCount();
   refreshSetup();
 }

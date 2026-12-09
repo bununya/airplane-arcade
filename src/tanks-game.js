@@ -413,23 +413,9 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
   }
 
   if (soulMode) {
-    const corners = [
-      { col: 1, row: 1 },
-      { col: cols - 4, row: 1 },
-      { col: cols - 4, row: rows - 3 },
-      { col: 1, row: rows - 3 }
-    ];
-    const rectangularPocket = ({ col, row }) => {
-      const cells = [];
-      for (let y = Math.max(1, row); y <= Math.min(rows - 2, row + 1); y += 1) {
-        for (let x = Math.max(1, col); x <= Math.min(cols - 2, col + 2); x += 1) cells.push({ col: x, row: y });
-      }
-      return { cells };
-    };
     const pockets = soulTeamMode
       ? soulTeamSpawnPockets({ cols, rows })
-      : [...corners, ...(playerCount > 24 ? [{ col: Math.floor(cols / 2) - 1, row: Math.floor(rows / 2) - 1 }] : [])]
-        .map(rectangularPocket);
+      : soulSpawnPockets({ cols, rows }, playerCount);
     for (const { cells } of pockets) {
       const pocketCells = new Set(cells.map(({ col, row }) => `${col},${row}`));
       for (const { col, row } of cells) {
@@ -701,10 +687,10 @@ function chooseGroupedTeamSpawnCells(maze, teamCount, teamSize) {
   const right = maze.cols - 2;
   const bottom = maze.rows - 2;
   const corners = [
-    [{ col: 1, row: 1 }, { col: 2, row: 1 }, { col: 1, row: 2 }],
-    [{ col: right, row: 1 }, { col: right - 1, row: 1 }, { col: right, row: 2 }],
-    [{ col: right, row: bottom }, { col: right - 1, row: bottom }, { col: right, row: bottom - 1 }],
-    [{ col: 1, row: bottom }, { col: 2, row: bottom }, { col: 1, row: bottom - 1 }]
+    [{ col: 1, row: 1 }, { col: 2, row: 1 }, { col: 1, row: 2 }, { col: 2, row: 2 }],
+    [{ col: right, row: 1 }, { col: right - 1, row: 1 }, { col: right, row: 2 }, { col: right - 1, row: 2 }],
+    [{ col: right, row: bottom }, { col: right - 1, row: bottom }, { col: right, row: bottom - 1 }, { col: right - 1, row: bottom - 1 }],
+    [{ col: 1, row: bottom }, { col: 2, row: bottom }, { col: 1, row: bottom - 1 }, { col: 2, row: bottom - 1 }]
   ];
   const selectedCorners = teamCount === 2 ? [corners[0], corners[2]] : corners.slice(0, teamCount);
   const shuffled = selectedCorners;
@@ -723,15 +709,15 @@ function chooseGroupedTeamSpawnCells(maze, teamCount, teamSize) {
 
 function soulSpawnPockets(maze, playerCount = 0) {
   const pockets = [
-    { col: 1, row: 1 },
-    { col: maze.cols - 4, row: 1 },
-    { col: maze.cols - 4, row: maze.rows - 3 },
-    { col: 1, row: maze.rows - 3 }
+    { col: 1, row: 1, dx: 1, dy: 1 },
+    { col: maze.cols - 2, row: 1, dx: -1, dy: 1 },
+    { col: maze.cols - 2, row: maze.rows - 2, dx: -1, dy: -1 },
+    { col: 1, row: maze.rows - 2, dx: 1, dy: -1 }
   ];
-  const slots = pockets.map(({ col, row }) => {
+  const slots = pockets.map(({ col, row, dx, dy }) => {
     const cells = [];
-    for (let y = row; y <= Math.min(maze.rows - 2, row + 1); y += 1) {
-      for (let x = col; x <= Math.min(maze.cols - 2, col + 2); x += 1) cells.push({ col: x, row: y });
+    for (let y = 0; y < 2; y += 1) {
+      for (let x = 0; x < 3; x += 1) cells.push({ col: col + dx * x, row: row + dy * y });
     }
     return { base: { col, row }, cells };
   });
@@ -739,8 +725,8 @@ function soulSpawnPockets(maze, playerCount = 0) {
     const col = Math.floor(maze.cols / 2) - 1;
     const row = Math.floor(maze.rows / 2) - 1;
     const cells = [];
-    for (let y = row; y <= Math.min(maze.rows - 2, row + 1); y += 1) {
-      for (let x = col; x <= Math.min(maze.cols - 2, col + 2); x += 1) cells.push({ col: x, row: y });
+    for (let y = 0; y < 2; y += 1) {
+      for (let x = 0; x < 3; x += 1) cells.push({ col: col + x, row: row + y });
     }
     slots.push({ base: cells[0], cells });
   }
@@ -748,12 +734,6 @@ function soulSpawnPockets(maze, playerCount = 0) {
 }
 
 function soulTeamSpawnPockets(maze) {
-  const verticalSpan = Math.max(0, Math.min(maze.cols - 3, maze.rows - 3));
-  const horizontalSpan = Math.min(maze.cols - 3, Math.max(verticalSpan + 1, Math.round(verticalSpan * 1.25)));
-  const leftCol = Math.max(1, Math.floor((maze.cols - 1 - horizontalSpan) / 2));
-  const rightCol = Math.min(maze.cols - 2, leftCol + horizontalSpan);
-  const topRow = Math.max(1, Math.floor((maze.rows - 1 - verticalSpan) / 2));
-  const bottomRow = Math.min(maze.rows - 2, topRow + verticalSpan);
   const pocket = (col, row, inwardX, inwardY) => {
     const base = { col, row };
     return {
@@ -761,11 +741,13 @@ function soulTeamSpawnPockets(maze) {
       cells: [base, { col: col + inwardX, row }, { col, row: row + inwardY }]
     };
   };
+  const rightCol = maze.cols - 2;
+  const bottomRow = maze.rows - 2;
   return [
-    pocket(leftCol, topRow, 1, 1),
-    pocket(rightCol, topRow, -1, 1),
+    pocket(1, 1, 1, 1),
+    pocket(rightCol, 1, -1, 1),
     pocket(rightCol, bottomRow, -1, -1),
-    pocket(leftCol, bottomRow, 1, -1)
+    pocket(1, bottomRow, 1, -1)
   ];
 }
 
@@ -1919,20 +1901,22 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const objectiveDurationSeconds = timedMode
     ? Math.max(30, Math.min(300, Math.round(Number(gameOptions.matchDurationSeconds) || 180))) : 0;
   const teamSize = objectiveMode
-    ? (Number(gameOptions.teamSize) === 1 ? 1 : 2)
+    ? gameOptions.mode === 'ctf'
+      ? Math.max(1, Math.min(4, Math.round(Number(gameOptions.teamSize) || 1)))
+      : (Number(gameOptions.teamSize) === 1 ? 1 : 2)
     : soccerMode ? Math.max(1, Math.min(4, Math.round(Number(gameOptions.teamSize) || 2)))
     : soulMode ? Number(gameOptions.teamSize) === 2 ? 2 : 0
     : gameOptions.mode === 'battle' && [2, 3].includes(Number(gameOptions.teamSize)) ? Number(gameOptions.teamSize) : 0;
   const teamMode = teamSize > 0;
   const teamCount = teamMode ? (soccerMode ? 2 : gameOptions.mode === 'ctf' ? 2 : objectiveMode ? DUO_TEAM_COUNT : teamSize === 2 ? DUO_TEAM_COUNT : TRIO_TEAM_COUNT) : 0;
   humanPlayerCount = Math.max(1, Math.min(soccerMode ? Math.min(3, teamSize * 2)
-    : gameOptions.mode === 'ctf' ? 2
+    : gameOptions.mode === 'ctf' ? teamSize === 1 ? 2 : Math.min(3, teamSize)
     : teamMode && !objectiveMode ? teamSize : objectiveMode && teamSize === 2 ? 2 : 3, Number(humanPlayerCount) || 2));
-  botCount = survivalMode ? survivalBotsForWave(1, humanPlayerCount)
+  botCount = gameOptions.mode === 'ctf' ? Math.max(0, 2 * teamSize - humanPlayerCount)
+    : survivalMode ? survivalBotsForWave(1, humanPlayerCount)
     : soccerMode ? Math.max(0, Math.min(2 * teamSize - humanPlayerCount, Number(botCount) || 0))
       : teamMode ? Math.max(0, Math.min(teamCount * teamSize - humanPlayerCount, Number(botCount) || 0))
       : Math.max(0, Math.min(MAX_BOTS, Number(botCount) || 0));
-  if (gameOptions.mode === 'ctf' && humanPlayerCount === 1) botCount = 1;
   if (!survivalMode && !teamMode && humanPlayerCount === 1 && botCount === 0) botCount = 1;
   let playerCount = humanPlayerCount + botCount;
   const bluePaletteIndex = Math.max(0, PALETTES.findIndex((palette) => palette.name === 'Blue'));
@@ -2135,7 +2119,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     entries.sort((a, b) => rankingValue(b) - rankingValue(a)
       || (matchStats[b.index]?.kills || 0) - (matchStats[a.index]?.kills || 0)
       || (matchStats[a.index]?.deaths || 0) - (matchStats[b.index]?.deaths || 0));
-    resultStats.innerHTML = `<div class="tanks-stats-heading">MATCH STATS</div><div class="tanks-final-grid">${entries.map(({ tank, index }, place) => {
+    resultStats.innerHTML = `<div class="tanks-stats-heading">FINAL LINEUP</div><div class="tanks-final-grid">${entries.map(({ tank, index }, place) => {
       const palette = PALETTES[tank.paletteIndex] || PALETTES[0];
       const label = tank.isBot ? `BOT ${index - humanPlayerCount + 1}` : `PLAYER ${index + 1}`;
       const stats = matchStats[index] || { kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0 };
@@ -2148,7 +2132,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         : soulMode ? ['BANKED', stats.soulsBanked || 0]
           : gameOptions.mode === 'hill' ? ['HILL', formatStatsTime(stats.hillSeconds)]
             : ['ROUNDS', stats.roundsWon];
-      return `<article class="tanks-final-card ${isWinner ? 'is-winner' : ''}" style="--tank-color:${palette.base};--tank-light:${palette.light};--tank-dark:${palette.dark}" aria-label="${label}, ${scoreLabel} ${scoreValue}, ${stats.kills} kills, ${stats.deaths} deaths">
+      return `<article class="tanks-final-card ${isWinner ? 'is-winner' : ''}" style="--tank-color:${palette.base};--tank-light:${palette.light};--tank-dark:${palette.dark}" aria-label="${label}, ${scoreLabel} ${scoreValue}, ${stats.kills} kills">
         <div class="tanks-final-rank">${isWinner ? '★ WINNER' : `#${place + 1}`}</div>
         <svg class="tanks-final-tank" viewBox="0 0 96 66" aria-hidden="true">
           <path d="M8 14h64a10 10 0 0 1 10 10v27a8 8 0 0 1-8 8H10a8 8 0 0 1-8-8V24A10 10 0 0 1 8 14Z" fill="#292a2d" stroke="#101113" stroke-width="3"/>
@@ -2160,7 +2144,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         </svg>
         <div class="tanks-final-player">${label}</div>
         <div class="tanks-final-score-label">${scoreLabel}</div><strong class="tanks-final-score">${scoreValue}</strong>
-        <div class="tanks-final-metrics"><span><small>KILLS</small><b>${stats.kills}</b></span><span><small>DEATHS</small><b>${stats.deaths}</b></span><span><small>TIME</small><b>${formatStatsTime(stats.aliveSeconds)}</b></span><span><small>${extra[0]}</small><b>${extra[1]}</b></span></div>
+        <div class="tanks-final-metrics"><span><small>KILLS</small><b>${stats.kills}</b></span><span><small>${extra[0]}</small><b>${extra[1]}</b></span></div>
       </article>`;
     }).join('')}</div>`;
   }

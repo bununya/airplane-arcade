@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.5
+
+- Soul Hunter's solo and Duos soul banks now spread into the map's far corners.
+- Flag Capture now offers Solo (1v1), Duos (2v2), Trios (3v3), and Squad (4v4); bots fill the teams around local players.
+- Simplified match result cards to spotlight each tank, its score, kills, and the mode-specific result.
+
 ## 2.1.4
 
 - Spread four-team Soul Hunter bases into a slightly wider rectangle and gave the floating soul followers a roomier two-row layout.
