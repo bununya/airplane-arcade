@@ -118,6 +118,8 @@ test('Payload keeps the central two-entry keep connected across seeds', () => {
 
 test('Payload supports one to four players on each side of the map', () => {
   const maze = engine.createMaze('tiny', 717, 8, true, false, false, false, false, false, true);
+  const route = engine.payloadTrackGeometry(maze);
+  const objective = engine.payloadPointAtDistance(route, route.midpoint);
   for (const teamSize of [1, 2, 3, 4]) {
     const spawns = engine.choosePayloadSpawnCells(maze, teamSize);
     assert.equal(spawns.length, teamSize * 2);
@@ -127,6 +129,10 @@ test('Payload supports one to four players on each side of the map', () => {
       assert.ok(members.every(({ col }) => team === 0 ? col < maze.cols / 2 : col >= maze.cols / 2));
       assert.ok(members.every(({ row }) => team === 0 ? row < maze.rows / 2 : row >= maze.rows / 2));
     }
+    assert.ok(spawns.every(({ col, row }) => Math.hypot(
+      maze.left + (col + .5) * maze.cell - objective.x,
+      maze.top + (row + .5) * maze.cell - objective.y
+    ) >= maze.cell * 1.72), 'no team starts inside the initial Payload control ring');
   }
 });
 
@@ -180,6 +186,22 @@ test('Flag Capture fills open team slots with bots while allowing local solo and
   assert.equal(engine.requiredTeamBotCount(2, 2, 1), 3);
   assert.equal(engine.requiredTeamBotCount(2, 2, 3), 1);
   assert.equal(engine.requiredTeamBotCount(2, 4, 3), 5);
+  assert.equal(engine.ctfBotShouldPrioritizeObjective(1, false, true), true);
+  assert.equal(engine.ctfBotShouldPrioritizeObjective(1, true, true), false);
+  assert.equal(engine.ctfBotShouldPrioritizeObjective(2, false, true), false);
+});
+
+test('tank-colored bullets are opt-in and piercing lasers only hit each opponent once', () => {
+  const tank = { paletteIndex: 3 };
+  assert.equal(engine.projectileColorFor(tank, false), null, 'dark gray remains the default shot color');
+  assert.equal(engine.projectileColorFor(tank, true), '#e68b32', 'colored bullets use the shooter palette');
+  const bullet = { type: 'laser', owner: 0, originalOwner: 0, hitPlayers: [1] };
+  const shooter = { teamId: 'blue' };
+  assert.equal(engine.projectileCanHitTank(bullet, 0, {}, shooter), false, 'a shot never hits its owner');
+  assert.equal(engine.projectileCanHitTank(bullet, 1, {}, shooter), false, 'a piercing laser cannot double-hit one tank');
+  assert.equal(engine.projectileCanHitTank(bullet, 2, { teamId: 'red' }, shooter), true, 'the same laser can hit another opponent');
+  assert.equal(engine.projectileCanHitTank(bullet, 3, { teamId: 'blue' }, shooter), false, 'team shots remain safe');
+  assert.equal(engine.projectileCanHitTank(bullet, 4, { spawnProtection: 1 }, shooter), false, 'spawn protection remains effective');
 });
 
 test('power-up spawn chance accounts for the full roster in every mode', () => {
@@ -242,6 +264,7 @@ test('Flag carriers move 15 percent slower and Survival results omit bots', () =
 });
 
 test('reload duration is adjustable and Rapid Fire halves both cooldown times', () => {
+  assert.deepEqual(engine.shotTimingFor(null, .34), { shotCooldown: .34, reloadSeconds: 2 });
   assert.deepEqual(engine.shotTimingFor(null, .34, 3, true), { shotCooldown: .34, reloadSeconds: 3 });
   assert.deepEqual(engine.shotTimingFor('rapid', .34, 3, true), { shotCooldown: .17, reloadSeconds: 1.5 });
   assert.deepEqual(engine.shotTimingFor('rapid', .34, 1.7, true), { shotCooldown: .17, reloadSeconds: .85 });

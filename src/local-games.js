@@ -44,8 +44,13 @@ ctfTeamSize = [1, 2, 3, 4].includes(Number(storedPreferences.ctfTeamSize)) ? Num
 payloadTeamSize = [1, 2, 3, 4].includes(Number(storedPreferences.payloadTeamSize)) ? Number(storedPreferences.payloadTeamSize) : 1;
 objectiveMatchDuration = Math.max(30, Math.min(300, Number(storedPreferences.objectiveDuration) || 180));
 soulTeamSize = Number(storedPreferences.soulTeamSize) === 2 ? 2 : 0;
-let bulletReloadSeconds = Math.max(.1, Math.min(5, Number(storedPreferences.bulletReloadSeconds) || 3));
+const savedBulletReloadSeconds = Number(storedPreferences.bulletReloadSeconds);
+let bulletReloadCustomized = Boolean(storedPreferences.bulletReloadCustomized);
+let bulletReloadSeconds = Math.max(.1, Math.min(5,
+  Number.isFinite(savedBulletReloadSeconds) && savedBulletReloadSeconds > 0 ? savedBulletReloadSeconds : 2));
+if (!bulletReloadCustomized && savedBulletReloadSeconds === 3) bulletReloadSeconds = 2;
 let shotCooldownEnabled = storedPreferences.shotCooldownEnabled !== false;
+let tankColoredBullets = Boolean(storedPreferences.tankColoredBullets);
 let respawnDelaySeconds = Math.max(.5, Math.min(5, Number(storedPreferences.respawnDelaySeconds) || 2.2));
 const savedSpawnProtectionSeconds = Number(storedPreferences.spawnProtectionSeconds);
 let spawnProtectionSeconds = Math.max(0, Math.min(5,
@@ -79,7 +84,7 @@ function savePreferences() {
       mode: selectedTanksMode, players: selectedTanksPlayerCount, bots: selectedBotCount,
       battleTeamSize, battleRounds: battleRoundsToWin,
       objectiveTeamSize, ctfTeamSize, payloadTeamSize, objectiveDuration: objectiveMatchDuration, soulTeamSize, colors: selectedTankColors,
-      controls: selectedControlIds, bulletReloadSeconds, shotCooldownEnabled,
+      controls: selectedControlIds, bulletReloadSeconds, bulletReloadCustomized, shotCooldownEnabled, tankColoredBullets,
       respawnDelaySeconds, spawnProtectionSeconds, tankSpeedPercent, flagCarrierSpeedPercent, speedBoostPercent,
       soundVolume: soundManager.volume, soundMuted: soundManager.muted
     }));
@@ -459,7 +464,7 @@ function startCurrent() {
     { mode: selectedTanksMode, teamSize, teamCount: currentTeamCount(), matchDurationSeconds: objectiveMatchDuration,
       targetWins: battleRoundsToWin,
       mapSeed: previewMapSeed,
-      reloadSeconds: bulletReloadSeconds, shotCooldownEnabled,
+      reloadSeconds: bulletReloadSeconds, shotCooldownEnabled, tankColoredBullets,
       respawnDelaySeconds, spawnProtectionSeconds,
       tankSpeedPercent, flagCarrierSpeedPercent, speedBoostPercent,
       playSound: (kind) => soundManager.play(kind),
@@ -554,13 +559,18 @@ $('soundVolume').addEventListener('input', (event) => {
   updateSoundButtons();
 });
 $('reloadTime').addEventListener('input', (event) => {
-  bulletReloadSeconds = Math.max(.1, Math.min(5, Number(event.currentTarget.value) || 3));
+  bulletReloadCustomized = true;
+  bulletReloadSeconds = Math.max(.1, Math.min(5, Number(event.currentTarget.value) || 2));
   $('reloadTimeValue').textContent = `${bulletReloadSeconds.toFixed(1)}s`;
 });
 $('shotCooldownToggle').addEventListener('click', (event) => {
   shotCooldownEnabled = !shotCooldownEnabled;
   const toggle = event.currentTarget;
   toggle.setAttribute('aria-checked', String(shotCooldownEnabled));
+});
+$('tankColoredBulletsToggle').addEventListener('click', (event) => {
+  tankColoredBullets = !tankColoredBullets;
+  event.currentTarget.setAttribute('aria-checked', String(tankColoredBullets));
 });
 $('respawnDelay').addEventListener('input', (event) => {
   respawnDelaySeconds = Math.max(.5, Math.min(5, Number(event.currentTarget.value) || 2.2));
@@ -583,8 +593,10 @@ $('speedBoostStrength').addEventListener('input', (event) => {
   $('speedBoostStrengthValue').textContent = `${speedBoostPercent}%`;
 });
 $('resetGameplaySettings').addEventListener('click', () => {
-  bulletReloadSeconds = 3;
+  bulletReloadSeconds = 2;
+  bulletReloadCustomized = false;
   shotCooldownEnabled = true;
+  tankColoredBullets = false;
   respawnDelaySeconds = 2.2;
   spawnProtectionSeconds = 1.1;
   tankSpeedPercent = 100;
@@ -593,6 +605,7 @@ $('resetGameplaySettings').addEventListener('click', () => {
   $('reloadTime').value = String(bulletReloadSeconds);
   $('reloadTimeValue').textContent = `${bulletReloadSeconds.toFixed(1)}s`;
   $('shotCooldownToggle').setAttribute('aria-checked', 'true');
+  $('tankColoredBulletsToggle').setAttribute('aria-checked', 'false');
   $('respawnDelay').value = String(respawnDelaySeconds);
   $('respawnDelayValue').textContent = `${respawnDelaySeconds.toFixed(1)}s`;
   $('spawnProtection').value = String(spawnProtectionSeconds);
@@ -686,6 +699,7 @@ $('soundVolumeValue').textContent = `${Math.round(soundManager.volume * 100)}%`;
 $('reloadTime').value = String(bulletReloadSeconds);
 $('reloadTimeValue').textContent = `${bulletReloadSeconds.toFixed(1)}s`;
 $('shotCooldownToggle').setAttribute('aria-checked', String(shotCooldownEnabled));
+$('tankColoredBulletsToggle').setAttribute('aria-checked', String(tankColoredBullets));
 $('respawnDelay').value = String(respawnDelaySeconds);
 $('respawnDelayValue').textContent = `${respawnDelaySeconds.toFixed(1)}s`;
 $('spawnProtection').value = String(spawnProtectionSeconds);

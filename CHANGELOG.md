@@ -13,6 +13,11 @@
 - Made Flag Capture defenders patrol farther forward when their team advances and retreat toward the flag when pressure approaches.
 - Assigned a defender even when a team has only one bot alongside a local teammate.
 - Shortened and reduced the chance of Flag Capture group waits so attackers reach the enemy flag sooner.
+- In solo Flag Capture, bots now keep the enemy flag as their main objective unless their own flag needs defending.
+- Moved Payload team starts outside the starting crown's control ring.
+- Added a saved switch for tank-colored bullets while keeping dark gray as the default.
+- Made lasers pierce through opponents to their shown range; each tank is hit once, and shields still absorb one hit.
+- Changed the default reload time from 3.0 to 2.0 seconds.
 - Moved the live timer beneath the game name in the top bar and hid it in untimed modes.
 - Changed result portraits to face down toward the player and label local players P1, P2, and P3.
 - Added a restart-and-home recovery dialog for rendering errors and lost canvas contexts.
@@ -21,7 +26,7 @@
 - Added accessible names to score values and the recovery dialog.
 - Avoided rewriting unchanged score, progress, and timer text every animation frame.
 - Replaced per-frame temporary arrays and sorting in bots' low-ammo target selection with a single nearest-enemy scan.
-- Added regression coverage for majority control, curved Payload geometry, Flag Capture slot fill and defender movement, timer placement, recovery actions, and an extended solo Flag Capture bot soak.
+- Added regression coverage for majority control, safe Payload spawns, curved route geometry, Flag Capture bot objective behavior, colored bullets, laser piercing, timer placement, recovery actions, and solo bot captures.
 
 ## 2.2.0
 

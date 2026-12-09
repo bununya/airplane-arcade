@@ -92,6 +92,13 @@ app.whenReady().then(async () => {
     await windowRef.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
     await waitFor('Boolean(window.tanksCollection)');
     await evaluate(`
+      localStorage.clear();
+      localStorage.setItem('tanks.setup.preferences.v1', JSON.stringify({ bulletReloadSeconds: 3 }));
+    `);
+    await windowRef.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
+    await waitFor('Boolean(window.tanksCollection)');
+    assert.equal(await evaluate("document.getElementById('reloadTime').value"), '2', 'old default reload setting migrates to 2 seconds');
+    await evaluate(`
       window.__soakErrors = [];
       window.addEventListener('error', event => window.__soakErrors.push(event.message));
       window.addEventListener('unhandledrejection', event => window.__soakErrors.push(String(event.reason)));
@@ -110,15 +117,18 @@ app.whenReady().then(async () => {
       }
       const cooldown = document.getElementById('shotCooldownToggle');
       if (cooldown.getAttribute('aria-checked') !== 'false') cooldown.click();
+      document.getElementById('tankColoredBulletsToggle').click();
     `);
     let preferences = await evaluate("JSON.parse(localStorage.getItem('tanks.setup.preferences.v1'))");
     assert.equal(preferences.players, 1, 'player count is saved');
     assert.equal(preferences.soundVolume, .42, 'sound level is saved');
     assert.equal(preferences.bulletReloadSeconds, 1.7, 'reload time is saved');
+    assert.equal(preferences.bulletReloadCustomized, true, 'reload-time preference is marked as customized');
     assert.equal(preferences.tankSpeedPercent, 130, 'tank speed is saved');
     assert.equal(preferences.flagCarrierSpeedPercent, 70, 'flag carrier speed is saved');
     assert.equal(preferences.speedBoostPercent, 150, 'Speed power-up strength is saved');
     assert.equal(preferences.shotCooldownEnabled, false, 'shot cooldown toggle is saved');
+    assert.equal(preferences.tankColoredBullets, true, 'tank-colored bullet setting is saved');
     await windowRef.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
     await waitFor('Boolean(window.tanksCollection)');
     assert.equal(await evaluate("document.querySelector('[data-count=\"1\"]').classList.contains('selected')"), true, 'player count survives relaunch');
@@ -129,6 +139,7 @@ app.whenReady().then(async () => {
     assert.equal(await evaluate("document.getElementById('speedBoostStrength').value"), '150', 'Speed power-up strength survives relaunch');
     assert.equal(await evaluate("document.querySelectorAll('.range-default-mark').length"), 7, 'every Settings slider marks its default');
     assert.equal(await evaluate("document.getElementById('shotCooldownToggle').getAttribute('aria-checked')"), 'false', 'shot cooldown setting survives relaunch');
+    assert.equal(await evaluate("document.getElementById('tankColoredBulletsToggle').getAttribute('aria-checked')"), 'true', 'bullet-color setting survives relaunch');
     await evaluate("document.getElementById('soundSetup').click()");
     assert.equal(await evaluate("document.getElementById('soundSetup').getAttribute('aria-pressed')"), 'true', 'mute button updates its state');
     await evaluate("document.getElementById('soundSettingsToggle').click()");
@@ -137,6 +148,9 @@ app.whenReady().then(async () => {
     assert.equal(await evaluate("document.activeElement.id"), 'settingsBack', 'Settings opens with focus on Back');
     await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
     assert.equal(await evaluate("document.activeElement.id"), 'settingsNav', 'Escape returns focus to the Settings button');
+    await evaluate("document.getElementById('resetGameplaySettings').click()");
+    assert.equal(await evaluate("document.getElementById('reloadTime').value"), '2', 'reset restores the new 2-second reload default');
+    assert.equal(await evaluate("document.getElementById('tankColoredBulletsToggle').getAttribute('aria-checked')"), 'false', 'reset restores gray bullets');
 
     for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soul', 'payload']) await startMode(mode);
 
