@@ -1,4 +1,4 @@
-import { startTanksGame, drawTanksPreview, PALETTES } from './tanks-game.js';
+import { startTanksGame, drawTanksPreview, PALETTES, maxLocalPlayersForTeams, requiredTeamBotCount } from './tanks-game.js';
 import { createSoundManager } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -141,8 +141,8 @@ function formatDuration(seconds) {
 
 function maxHumanPlayers() {
   if (selectedTanksMode === 'survival') return 3;
-  if (selectedTanksMode === 'ctf') return ctfTeamSize === 1 ? 2 : Math.min(3, ctfTeamSize);
-  if (selectedTanksMode === 'payload') return payloadTeamSize === 1 ? 2 : Math.min(3, payloadTeamSize);
+  if (selectedTanksMode === 'ctf') return maxLocalPlayersForTeams(2, ctfTeamSize);
+  if (selectedTanksMode === 'payload') return maxLocalPlayersForTeams(2, payloadTeamSize);
   if (selectedTanksMode === 'soul' && currentTeamSize() === 2) return 2;
   const size = currentTeamSize();
   if (!size || size === 1) return 3;
@@ -154,7 +154,7 @@ function botLimits() {
   if (selectedTanksMode === 'survival') return { min: 0, max: 0 };
   if (selectedTanksMode === 'ctf' || selectedTanksMode === 'payload') {
     const size = selectedTanksMode === 'ctf' ? ctfTeamSize : payloadTeamSize;
-    const required = Math.max(0, 2 * size - selectedTanksPlayerCount);
+    const required = requiredTeamBotCount(2, size, selectedTanksPlayerCount);
     return { min: required, max: required };
   }
   if (!size) return { min: selectedTanksPlayerCount === 1 ? 1 : 0, max: 24 };
@@ -167,7 +167,7 @@ function defaultBotCount() {
   if (selectedTanksMode === 'survival') return 0;
   if (selectedTanksMode === 'ctf' || selectedTanksMode === 'payload') {
     const size = selectedTanksMode === 'ctf' ? ctfTeamSize : payloadTeamSize;
-    return Math.max(0, 2 * size - selectedTanksPlayerCount);
+    return requiredTeamBotCount(2, size, selectedTanksPlayerCount);
   }
   const size = currentTeamSize();
   if (!size) return selectedTanksPlayerCount === 1 ? 1 : 0;
@@ -220,7 +220,7 @@ function modeCopy() {
   };
   if (selectedTanksMode === 'payload') return {
     eyebrow: `PAYLOAD · ${['', 'SOLO', 'DUOS', 'TRIOS', 'SQUAD'][payloadTeamSize]}`,
-    description: 'Push the crystal cart into the opposing mine. A contested cart stops.'
+    description: 'Escort the crown along the winding route. The larger team in the ring moves it.'
   };
   if (battleTeamSize === 2) return {
     eyebrow: 'BATTLE · DUOS',
@@ -437,6 +437,7 @@ function returnToSetup() {
   window.tanks?.setFullscreen(false);
   previewMapSeed = (Math.random() * 0xffffffff) >>> 0 || 1;
   drawTanksSetupPreview();
+  $('startButton').focus();
 }
 
 function startCurrent() {
@@ -465,6 +466,7 @@ function startCurrent() {
       onPauseState: (paused) => {
         $('otherPause').textContent = paused ? 'RESUME' : 'PAUSE';
         $('otherPause').setAttribute('aria-pressed', String(paused));
+        if (!paused && document.hasFocus()) $('otherPause').focus();
       }, onMenu: returnToSetup });
   $('otherPause').textContent = 'PAUSE';
   $('otherPause').setAttribute('aria-pressed', 'false');
@@ -611,6 +613,7 @@ function showSetupSettings(show) {
   $('setupScreen').classList.toggle('settings-open', show);
   $('setupMain').classList.toggle('is-hidden', show);
   $('settingsScreen').classList.toggle('is-hidden', !show);
+  (show ? $('settingsBack') : $('settingsNav')).focus();
 }
 $('settingsNav').addEventListener('click', async () => {
   showSetupSettings(true);
@@ -699,7 +702,10 @@ Array.from($('tanksSettings').querySelectorAll('[data-player-control]')).forEach
 refreshSetup();
 updateSoundButtons();
 window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && activeMode) {
+  if (event.key === 'Escape' && !activeMode && !$('settingsScreen').classList.contains('is-hidden')) {
+    event.preventDefault();
+    showSetupSettings(false);
+  } else if (event.key === 'Escape' && activeMode) {
     event.preventDefault();
     activeGame?.togglePause?.();
   } else if (event.key === 'Enter' && !activeMode && !$('setupScreen').classList.contains('is-hidden')

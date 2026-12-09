@@ -4,8 +4,8 @@ import test from 'node:test';
 
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
-source = source.replace(/\nexport \{ startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, CONTROL_PROFILES \};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
+source = source.replace(/\nexport \{[^}]+\};\s*$/, '');
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -130,15 +130,56 @@ test('Payload supports one to four players on each side of the map', () => {
   }
 });
 
-test('Payload stops when empty or contested and adds 25 percent speed per pusher', () => {
+test('Payload control follows the largest team and only ties stop it', () => {
   assert.deepEqual(engine.payloadCaptureState([]), { teamIndex: null, contested: false });
   assert.deepEqual(engine.payloadCaptureState([0, 0, 0]), { teamIndex: 0, contested: false });
+  assert.deepEqual(engine.payloadCaptureState([0, 0, 0, 1]), { teamIndex: 0, contested: false });
+  assert.deepEqual(engine.payloadCaptureState([0, 1, 1]), { teamIndex: 1, contested: false });
   assert.deepEqual(engine.payloadCaptureState([0, 1]), { teamIndex: null, contested: true });
+  assert.deepEqual(engine.payloadCaptureState([0, 0, 1, 1]), { teamIndex: null, contested: true });
   assert.equal(engine.payloadSpeedForPlayers(1), 17.5);
   assert.equal(engine.payloadSpeedForPlayers(4), 28);
   assert.equal(engine.payloadProgressForTeam(50, 50, 0, 100, 0), 0);
   assert.equal(engine.payloadProgressForTeam(100, 50, 0, 100, 0), 100);
   assert.equal(engine.payloadProgressForTeam(0, 50, 0, 100, 1), 100);
+});
+
+test('Payload route is a smooth full-map switchback and crown positions follow its distance', () => {
+  const maze = engine.createMaze('tiny', 887, 8, true, false, false, false, false, false, true);
+  const route = engine.payloadTrackGeometry(maze);
+  assert.ok(route.points.length > 100);
+  assert.ok(route.length > maze.width * 1.25, 'route winds well beyond a straight crossing');
+  assert.ok(Math.max(...route.points.map((point) => point.y))
+    - Math.min(...route.points.map((point) => point.y)) > maze.height * .45);
+  for (const distance of [route.start, route.midpoint, route.end]) {
+    const point = engine.payloadPointAtDistance(route, distance);
+    assert.ok(point.x >= maze.left && point.x <= maze.left + maze.width);
+    assert.ok(point.y >= maze.top && point.y <= maze.top + maze.height);
+    assert.ok(Number.isFinite(point.angle));
+  }
+  assert.equal(engine.payloadProgressForTeam(route.midpoint, route.midpoint, route.start, route.end, 0), 0);
+  assert.equal(engine.payloadProgressForTeam(route.end, route.midpoint, route.start, route.end, 0), 100);
+  assert.equal(engine.payloadProgressForTeam(route.start, route.midpoint, route.start, route.end, 1), 100);
+});
+
+test('Flag Capture defender patrol pushes forward with its team and falls back under threat', () => {
+  const home = { x: 0, y: 0 };
+  const center = { x: 100, y: 0 };
+  const cell = 10;
+  const fallback = engine.flagDefenderPatrolPoint(home, center, 0, cell, 0);
+  const advanced = engine.flagDefenderPatrolPoint(home, center, 30, cell, 0);
+  const threatened = engine.flagDefenderPatrolPoint(home, center, 30, cell, 0, 0, true);
+  assert.ok(advanced.x > fallback.x);
+  assert.ok(threatened.x < fallback.x);
+});
+
+test('Flag Capture fills open team slots with bots while allowing local solo and group play', () => {
+  assert.equal(engine.maxLocalPlayersForTeams(2, 1), 2);
+  assert.equal(engine.maxLocalPlayersForTeams(2, 2), 3);
+  assert.equal(engine.requiredTeamBotCount(2, 1, 1), 1);
+  assert.equal(engine.requiredTeamBotCount(2, 2, 1), 3);
+  assert.equal(engine.requiredTeamBotCount(2, 2, 3), 1);
+  assert.equal(engine.requiredTeamBotCount(2, 4, 3), 5);
 });
 
 test('power-up spawn chance accounts for the full roster in every mode', () => {

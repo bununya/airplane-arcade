@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.2.1
+
+- Reworked Payload to use Tanks' alternating gray tiles and standard wall style instead of a separate mine-themed arena.
+- Replaced the straight route with a long, smooth switchback that bends around the two-entry central keep and spans the map.
+- Carved the route through the tile grid so tanks can move along it without hitting walls hidden beneath the track.
+- Replaced the minecart and mine doors with a glowing control ring, a moving crown medallion, and compact team-colored endpoints.
+- Changed Payload control so a 3–1 majority moves the crown for the larger team; a tie or an empty ring stops it.
+- Kept the escort speed bonus tied to the number of teammates inside the ring.
+- Fixed Flag Capture Solo so one local player can face a bot instead of being silently converted into two local players.
+- Let Flag Capture and Payload use up to three local players, with bots filling every remaining team slot.
+- Made Flag Capture defenders patrol farther forward when their team advances and retreat toward the flag when pressure approaches.
+- Assigned a defender even when a team has only one bot alongside a local teammate.
+- Shortened and reduced the chance of Flag Capture group waits so attackers reach the enemy flag sooner.
+- Moved the live timer beneath the game name in the top bar and hid it in untimed modes.
+- Changed result portraits to face down toward the player and label local players P1, P2, and P3.
+- Added a restart-and-home recovery dialog for rendering errors and lost canvas contexts.
+- Stopped the animation loop while paused and restarted it on resume to avoid idle frame work.
+- Returned keyboard focus to Settings navigation and setup after closing Settings or leaving a match.
+- Added accessible names to score values and the recovery dialog.
+- Avoided rewriting unchanged score, progress, and timer text every animation frame.
+- Replaced per-frame temporary arrays and sorting in bots' low-ammo target selection with a single nearest-enemy scan.
+- Added regression coverage for majority control, curved Payload geometry, Flag Capture slot fill and defender movement, timer placement, recovery actions, and an extended solo Flag Capture bot soak.
+
 ## 2.2.0
 
 - Added Payload, a two-team escort mode with Solo, Duos, Trios, and Squad formats; bots fill open team slots.

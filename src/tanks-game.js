@@ -71,19 +71,53 @@ function soccerBotRole(botSlot, teamSize) {
 }
 
 function payloadCaptureState(teamIndices) {
-  const teams = new Set(teamIndices.filter(Number.isInteger));
-  return { teamIndex: teams.size === 1 ? [...teams][0] : null, contested: teams.size > 1 };
+  const counts = new Map();
+  for (const teamIndex of teamIndices) {
+    if (Number.isInteger(teamIndex) && teamIndex >= 0) counts.set(teamIndex, (counts.get(teamIndex) || 0) + 1);
+  }
+  const largestGroup = Math.max(0, ...counts.values());
+  const leaders = [...counts].filter(([, count]) => count === largestGroup);
+  return {
+    teamIndex: largestGroup > 0 && leaders.length === 1 ? leaders[0][0] : null,
+    contested: largestGroup > 0 && leaders.length > 1
+  };
 }
 
 function payloadSpeedForPlayers(playerCount) {
   return PAYLOAD_BASE_SPEED * (1 + .25 * Math.max(0, Math.floor(Number(playerCount) || 0)));
 }
 
-function payloadProgressForTeam(x, midpoint, goalLeft, goalRight, teamIndex) {
-  const span = teamIndex === 0 ? goalRight - midpoint : midpoint - goalLeft;
+function maxLocalPlayersForTeams(teamCount, teamSize) {
+  return Math.max(1, Math.min(3, Math.floor(Number(teamCount) * Number(teamSize) || 1)));
+}
+
+function requiredTeamBotCount(teamCount, teamSize, localPlayers) {
+  const slots = Math.max(2, Math.floor(Number(teamCount) || 2) * Math.max(1, Math.floor(Number(teamSize) || 1)));
+  return Math.max(0, slots - Math.max(1, Math.min(maxLocalPlayersForTeams(teamCount, teamSize), Math.floor(Number(localPlayers) || 1))));
+}
+
+function payloadProgressForTeam(distance, midpoint, start, end, teamIndex) {
+  const span = teamIndex === 0 ? end - midpoint : midpoint - start;
   if (span <= 0) return 0;
-  const distance = teamIndex === 0 ? x - midpoint : midpoint - x;
-  return Math.max(0, Math.min(100, Math.round(distance / span * 100)));
+  const progress = teamIndex === 0 ? distance - midpoint : midpoint - distance;
+  return Math.max(0, Math.min(100, Math.round(progress / span * 100)));
+}
+
+function flagDefenderPatrolPoint(home, center, frontline, cell, time, phase = 0, underThreat = false) {
+  const dx = center.x - home.x;
+  const dy = center.y - home.y;
+  const length = Math.hypot(dx, dy) || 1;
+  const forwardX = dx / length;
+  const forwardY = dy / length;
+  const patrolDistance = underThreat ? cell * .42
+    : frontline > cell * 1.8 ? cell * 2.05
+      : frontline > cell * .65 ? cell * 1.42 : cell * .8;
+  const sway = !underThreat && frontline > cell * .65
+    ? Math.sin(time * .72 + phase) * cell * .32 : 0;
+  return {
+    x: home.x + forwardX * patrolDistance - forwardY * sway,
+    y: home.y + forwardY * patrolDistance + forwardX * sway
+  };
 }
 
 function speedBoostScale(percent) {
@@ -578,6 +612,42 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
     }
   }
 
+  if (payloadMode) {
+    // Clear a one-cell path beneath the curved payload line so it never
+    // appears painted over a wall the tanks still collide with.
+    const track = payloadTrackGeometry({ left, top, width: cols * cell, height: rows * cell, rows, cols, cell });
+    let previous = null;
+    const openBetween = (col, row, nextCol, nextRow) => {
+      if (nextCol > col) { grid[row][col].right = false; grid[nextRow][nextCol].left = false; }
+      else if (nextCol < col) { grid[row][col].left = false; grid[nextRow][nextCol].right = false; }
+      else if (nextRow > row) { grid[row][col].bottom = false; grid[nextRow][nextCol].top = false; }
+      else if (nextRow < row) { grid[row][col].top = false; grid[nextRow][nextCol].bottom = false; }
+    };
+    for (const point of track.points) {
+      const next = {
+        col: Math.max(0, Math.min(cols - 1, Math.floor((point.x - left) / cell))),
+        row: Math.max(0, Math.min(rows - 1, Math.floor((point.y - top) / cell)))
+      };
+      if (previous) {
+        let col = previous.col;
+        let row = previous.row;
+        while (col !== next.col || row !== next.row) {
+          if (col !== next.col) {
+            const step = Math.sign(next.col - col);
+            openBetween(col, row, col + step, row);
+            col += step;
+          }
+          if (row !== next.row) {
+            const step = Math.sign(next.row - row);
+            openBetween(col, row, col, row + step);
+            row += step;
+          }
+        }
+      }
+      previous = next;
+    }
+  }
+
   const walls = [];
   const addWall = (horizontal, x, y) => {
     const length = cell + WALL_THICKNESS;
@@ -623,164 +693,205 @@ function roundedRect(ctx, x, y, width, height, radius) {
   ctx.roundRect(x, y, width, height, radius);
 }
 
-function drawBoard(ctx, maze, theme = 'standard') {
-  const payloadTheme = theme === 'payload';
+function drawBoard(ctx, maze) {
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
-  ctx.fillStyle = payloadTheme ? '#111720' : '#c6c6c6';
+  ctx.fillStyle = '#c6c6c6';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
   for (let row = 0; row < maze.rows; row += 1) {
     for (let col = 0; col < maze.cols; col += 1) {
       const x = maze.left + col * maze.cell;
       const y = maze.top + row * maze.cell;
-      ctx.fillStyle = payloadTheme
-        ? (row + col) % 2 ? '#17212d' : '#1b2632'
-        : (row + col) % 2 ? '#d4d4d4' : '#e5e5e5';
+      ctx.fillStyle = (row + col) % 2 ? '#d4d4d4' : '#e5e5e5';
       ctx.fillRect(x, y, maze.cell, maze.cell);
-      ctx.strokeStyle = payloadTheme ? 'rgba(112,143,171,.12)' : 'rgba(83,83,83,.12)';
+      ctx.strokeStyle = 'rgba(83,83,83,.12)';
       ctx.lineWidth = 1;
       ctx.strokeRect(x + .5, y + .5, maze.cell - 1, maze.cell - 1);
-      if (payloadTheme && (row + col) % 3 === 0) {
-        ctx.fillStyle = 'rgba(175,196,216,.035)';
-        ctx.fillRect(x + maze.cell * .12, y + maze.cell * .12, maze.cell * .76, maze.cell * .76);
-      }
     }
   }
 
-  ctx.fillStyle = payloadTheme ? '#56616d' : '#626262';
+  ctx.fillStyle = '#626262';
   for (const wall of maze.walls) {
     if (wall.horizontal) {
       ctx.fillRect(wall.x - WALL_THICKNESS / 2, wall.y - WALL_THICKNESS / 2,
         wall.length, WALL_THICKNESS);
-      ctx.fillStyle = payloadTheme ? 'rgba(219,230,238,.24)' : 'rgba(255,255,255,.24)';
+      ctx.fillStyle = 'rgba(255,255,255,.24)';
       ctx.fillRect(wall.x, wall.y - WALL_THICKNESS / 2, maze.cell, 1.2);
-      ctx.fillStyle = payloadTheme ? '#56616d' : '#626262';
+      ctx.fillStyle = '#626262';
     } else {
       ctx.fillRect(wall.x - WALL_THICKNESS / 2, wall.y - WALL_THICKNESS / 2,
         WALL_THICKNESS, wall.length);
-      ctx.fillStyle = payloadTheme ? 'rgba(219,230,238,.24)' : 'rgba(255,255,255,.24)';
+      ctx.fillStyle = 'rgba(255,255,255,.24)';
       ctx.fillRect(wall.x - WALL_THICKNESS / 2, wall.y, 1.2, maze.cell);
-      ctx.fillStyle = payloadTheme ? '#56616d' : '#626262';
+      ctx.fillStyle = '#626262';
     }
   }
 }
 
 function payloadTrackGeometry(maze) {
+  // A smooth, broad switchback echoes the reference arena without introducing
+  // a separate mine theme. It stays inside the same square-grid playfield.
+  const anchors = [
+    [.035, .53], [.075, .71], [.18, .80], [.27, .79], [.27, .70],
+    [.22, .62], [.21, .50], [.22, .38], [.30, .28], [.42, .24],
+    [.56, .27], [.64, .21], [.75, .24], [.86, .20], [.94, .33], [.965, .51]
+  ].map(([x, y]) => ({ x: maze.left + x * maze.width, y: maze.top + y * maze.height }));
+  const points = [];
+  let length = 0;
+  for (let segment = 0; segment < anchors.length - 1; segment += 1) {
+    const p0 = anchors[Math.max(0, segment - 1)];
+    const p1 = anchors[segment];
+    const p2 = anchors[segment + 1];
+    const p3 = anchors[Math.min(anchors.length - 1, segment + 2)];
+    for (let step = 0; step < 12; step += 1) {
+      const t = step / 12;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const x = .5 * ((2 * p1.x) + (-p0.x + p2.x) * t
+        + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2
+        + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
+      const y = .5 * ((2 * p1.y) + (-p0.y + p2.y) * t
+        + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2
+        + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
+      if (points.length) length += Math.hypot(x - points.at(-1).x, y - points.at(-1).y);
+      points.push({ x, y, distance: length });
+    }
+  }
+  const last = anchors.at(-1);
+  length += Math.hypot(last.x - points.at(-1).x, last.y - points.at(-1).y);
+  points.push({ ...last, distance: length });
+  return { points, start: 0, end: length, midpoint: length / 2, length };
+}
+
+function payloadPointAtDistance(track, distance) {
+  const target = Math.max(track.start, Math.min(track.end, Number(distance) || 0));
+  let low = 0;
+  let high = track.points.length - 1;
+  while (low < high - 1) {
+    const middle = (low + high) >> 1;
+    if (track.points[middle].distance < target) low = middle;
+    else high = middle;
+  }
+  const from = track.points[low];
+  const to = track.points[high];
+  const span = to.distance - from.distance || 1;
+  const t = Math.max(0, Math.min(1, (target - from.distance) / span));
   return {
-    left: maze.left + maze.cell * 1.22,
-    right: maze.left + maze.width - maze.cell * 1.22,
-    y: maze.top + (Math.floor(maze.rows / 2) + .5) * maze.cell
+    x: from.x + (to.x - from.x) * t,
+    y: from.y + (to.y - from.y) * t,
+    angle: Math.atan2(to.y - from.y, to.x - from.x),
+    distance: target
+  };
+}
+
+function createPayloadState(maze) {
+  const track = payloadTrackGeometry(maze);
+  return {
+    track, distance: track.midpoint, ...payloadPointAtDistance(track, track.midpoint),
+    teamIndex: null, contested: false, pushers: 0
   };
 }
 
 function drawPayloadScene(ctx, maze, state, teamPalettes, time = 0) {
-  const track = payloadTrackGeometry(maze);
-  const centerX = (track.left + track.right) / 2;
-  const controlled = Number.isInteger(state?.teamIndex);
-  const contested = Boolean(state?.contested);
-  const controlColor = controlled && !contested ? teamPalettes[state.teamIndex]?.light || '#c7d6e2' : '#a9b3bd';
-  const zoneRadius = maze.cell * 1.16;
+  const track = state?.track || payloadTrackGeometry(maze);
+  const position = Number.isFinite(state?.distance)
+    ? payloadPointAtDistance(track, state.distance)
+    : { x: state?.x ?? payloadPointAtDistance(track, track.midpoint).x,
+      y: state?.y ?? payloadPointAtDistance(track, track.midpoint).y, angle: 0 };
+  const controlled = Number.isInteger(state?.teamIndex) && !state?.contested;
+  const controlColor = controlled ? teamPalettes[state.teamIndex]?.light || '#aeb4bd' : '#aeb4bd';
+  const zoneRadius = maze.cell * 1.12;
+  const pointAt = (distance) => payloadPointAtDistance(track, distance);
+  const drawTrackLine = (offset, color, width) => {
+    ctx.beginPath();
+    track.points.forEach((point, index) => {
+      const before = track.points[Math.max(0, index - 1)];
+      const after = track.points[Math.min(track.points.length - 1, index + 1)];
+      const tangent = Math.atan2(after.y - before.y, after.x - before.x);
+      const x = point.x - Math.sin(tangent) * offset;
+      const y = point.y + Math.cos(tangent) * offset;
+      if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+  };
   ctx.save();
 
-  // Rail bed, paired steel rails, and evenly spaced square sleepers.
-  ctx.lineCap = 'square';
-  ctx.strokeStyle = '#0b0f14'; ctx.lineWidth = Math.max(22, maze.cell * .24);
-  ctx.beginPath(); ctx.moveTo(track.left, track.y); ctx.lineTo(track.right, track.y); ctx.stroke();
-  ctx.strokeStyle = '#303944'; ctx.lineWidth = Math.max(14, maze.cell * .16);
-  ctx.beginPath(); ctx.moveTo(track.left, track.y); ctx.lineTo(track.right, track.y); ctx.stroke();
-  const railOffset = maze.cell * .105;
-  for (let x = track.left; x <= track.right; x += maze.cell * .34) {
-    ctx.fillStyle = '#704e36';
-    roundedRect(ctx, x - maze.cell * .075, track.y - maze.cell * .19,
-      maze.cell * .15, maze.cell * .38, maze.cell * .025);
-    ctx.fill();
-    ctx.strokeStyle = '#a27852'; ctx.lineWidth = 1.1;
-    ctx.stroke();
+  // Curved track bed with paired steel lines and short, perpendicular ties.
+  drawTrackLine(0, '#4b4d50', maze.cell * .4);
+  drawTrackLine(0, '#2d2f32', maze.cell * .28);
+  for (let distance = 0; distance <= track.length; distance += maze.cell * .38) {
+    const point = pointAt(distance);
+    const normal = point.angle + Math.PI / 2;
+    const dx = Math.cos(normal) * maze.cell * .15;
+    const dy = Math.sin(normal) * maze.cell * .15;
+    ctx.strokeStyle = '#686a6c'; ctx.lineWidth = Math.max(3, maze.cell * .065);
+    ctx.beginPath(); ctx.moveTo(point.x - dx, point.y - dy); ctx.lineTo(point.x + dx, point.y + dy); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(point.x - dx, point.y - dy - 1); ctx.lineTo(point.x + dx, point.y + dy - 1); ctx.stroke();
   }
-  for (const offset of [-railOffset, railOffset]) {
-    ctx.strokeStyle = '#aab5be'; ctx.lineWidth = Math.max(4, maze.cell * .045);
-    ctx.beginPath(); ctx.moveTo(track.left, track.y + offset); ctx.lineTo(track.right, track.y + offset); ctx.stroke();
-    ctx.strokeStyle = '#e0e6ea'; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(track.left, track.y + offset - 1); ctx.lineTo(track.right, track.y + offset - 1); ctx.stroke();
-  }
+  drawTrackLine(-maze.cell * .085, '#17191b', Math.max(5, maze.cell * .07));
+  drawTrackLine(maze.cell * .085, '#17191b', Math.max(5, maze.cell * .07));
+  drawTrackLine(-maze.cell * .085, '#b8bdc1', Math.max(2, maze.cell * .032));
+  drawTrackLine(maze.cell * .085, '#b8bdc1', Math.max(2, maze.cell * .032));
+  drawTrackLine(-maze.cell * .085 - 1, 'rgba(255,255,255,.38)', 1);
+  drawTrackLine(maze.cell * .085 - 1, 'rgba(255,255,255,.38)', 1);
 
-  // Goal mine mouths mark the two ends of the escort route.
+  // Team-colored destination pylons replace the oversized mine artwork.
   for (const teamIndex of [0, 1]) {
     const palette = teamPalettes[teamIndex] || PALETTES[teamIndex];
-    const x = teamIndex === 0 ? track.left + maze.cell * .5 : track.right - maze.cell * .5;
-    ctx.fillStyle = '#090d12';
-    ctx.strokeStyle = palette.base; ctx.lineWidth = Math.max(3, maze.cell * .055);
-    roundedRect(ctx, x - maze.cell * .33, track.y - maze.cell * .34,
-      maze.cell * .66, maze.cell * .68, maze.cell * .14);
+    const endpoint = pointAt(teamIndex === 0 ? track.start : track.end);
+    ctx.save(); ctx.translate(endpoint.x, endpoint.y); ctx.rotate(endpoint.angle);
+    ctx.fillStyle = '#3b3d40'; ctx.strokeStyle = '#85898d'; ctx.lineWidth = 2;
+    roundedRect(ctx, -maze.cell * .24, -maze.cell * .34, maze.cell * .48, maze.cell * .68, maze.cell * .08);
     ctx.fill(); ctx.stroke();
-    ctx.fillStyle = `${palette.base}40`;
-    roundedRect(ctx, x - maze.cell * .25, track.y - maze.cell * .26,
-      maze.cell * .5, maze.cell * .52, maze.cell * .11);
-    ctx.fill();
-    ctx.font = `800 ${Math.max(9, maze.cell * .13)}px Consolas,monospace`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillStyle = palette.light; ctx.fillText('MINE', x, track.y + maze.cell * .39);
-    // A small crystal cluster makes each destination unmistakable.
-    for (let shard = 0; shard < 3; shard += 1) {
-      const sx = x + (shard - 1) * maze.cell * .11;
-      const sy = track.y + (shard % 2 ? -1 : 1) * maze.cell * .12;
-      ctx.fillStyle = shard === 1 ? '#a7efff' : '#55b9e7';
-      ctx.beginPath(); ctx.moveTo(sx, sy - 5); ctx.lineTo(sx + 4, sy); ctx.lineTo(sx, sy + 7); ctx.lineTo(sx - 4, sy); ctx.closePath(); ctx.fill();
-    }
+    ctx.fillStyle = palette.base; ctx.fillRect(-maze.cell * .12, -maze.cell * .2, maze.cell * .24, maze.cell * .4);
+    ctx.fillStyle = palette.light; ctx.beginPath(); ctx.arc(0, 0, Math.max(3, maze.cell * .07), 0, TAU); ctx.fill();
+    ctx.restore();
   }
 
-  const cartX = Math.max(track.left + maze.cell * .5, Math.min(track.right - maze.cell * .5,
-    Number.isFinite(state?.x) ? state.x : centerX));
   const pulse = .5 + .5 * Math.sin(time * 4.4);
-  ctx.globalAlpha = controlled && !contested ? .2 + pulse * .07 : .18 + pulse * .035;
+  ctx.globalAlpha = controlled ? .22 + pulse * .08 : .13 + pulse * .035;
   ctx.fillStyle = controlColor;
-  ctx.beginPath(); ctx.arc(cartX, track.y, zoneRadius, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(position.x, position.y, zoneRadius, 0, TAU); ctx.fill();
   ctx.globalAlpha = 1;
   ctx.save();
-  ctx.shadowColor = controlColor; ctx.shadowBlur = controlled && !contested ? 15 + pulse * 7 : 8;
-  ctx.strokeStyle = controlColor; ctx.lineWidth = controlled && !contested ? 4 : 3;
-  ctx.beginPath(); ctx.arc(cartX, track.y, zoneRadius, 0, TAU); ctx.stroke();
-  ctx.setLineDash([5, 8]);
-  ctx.globalAlpha = .54 + pulse * .2;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.arc(cartX, track.y, zoneRadius - 7, time * .45, time * .45 + TAU * .72); ctx.stroke();
-  ctx.setLineDash([]);
+  ctx.shadowColor = controlColor; ctx.shadowBlur = controlled ? 17 + pulse * 7 : 8;
+  ctx.strokeStyle = controlColor; ctx.lineWidth = controlled ? 4 : 3;
+  ctx.beginPath(); ctx.arc(position.x, position.y, zoneRadius, 0, TAU); ctx.stroke();
+  ctx.setLineDash([5, 8]); ctx.globalAlpha = .55 + pulse * .18; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(position.x, position.y, zoneRadius - 7, time * .45, time * .45 + TAU * .72); ctx.stroke();
+  ctx.setLineDash([]); ctx.restore();
+
+  // A polished crown medallion makes the escort objective read like Gladiator.
+  ctx.save(); ctx.translate(position.x, position.y);
+  const size = maze.cell * .38;
+  ctx.shadowColor = controlled ? controlColor : '#000'; ctx.shadowBlur = controlled ? 14 : 5;
+  ctx.fillStyle = '#25272a'; ctx.strokeStyle = '#d5d8da'; ctx.lineWidth = Math.max(3, maze.cell * .055);
+  ctx.beginPath(); ctx.arc(0, 0, size, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = controlled ? controlColor : '#777c81'; ctx.lineWidth = Math.max(2, maze.cell * .035);
+  ctx.beginPath(); ctx.arc(0, 0, size * .78, time * .55, time * .55 + TAU * .82); ctx.stroke();
+  ctx.scale(size / 18, size / 18);
+  ctx.fillStyle = '#f0c64d'; ctx.strokeStyle = '#6c5012'; ctx.lineWidth = 1.7;
+  ctx.beginPath(); ctx.moveTo(-12, -7); ctx.lineTo(-8, 4); ctx.lineTo(-3, -1);
+  ctx.lineTo(0, 5); ctx.lineTo(4, -1); ctx.lineTo(9, 4); ctx.lineTo(12, -7);
+  ctx.lineTo(9, 9); ctx.lineTo(-9, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffe58a'; ctx.fillRect(-8, 5, 16, 2);
+  for (const x of [-12, 12, 0]) {
+    ctx.beginPath(); ctx.arc(x, x === 0 ? 5 : -7, 2, 0, TAU); ctx.fill();
+  }
   ctx.restore();
-  ctx.globalAlpha = .78;
-  for (let spark = 0; spark < (controlled && !contested ? 5 : 3); spark += 1) {
-    const angle = time * .68 + spark * TAU / 5;
+
+  ctx.globalAlpha = .72;
+  for (let spark = 0; spark < (controlled ? 6 : 3); spark += 1) {
+    const angle = time * .68 + spark * TAU / 6;
     const radius = zoneRadius * (.72 + .1 * Math.sin(time * 2 + spark));
-    const sx = cartX + Math.cos(angle) * radius;
-    const sy = track.y + Math.sin(angle) * radius * .72;
-    ctx.fillStyle = spark % 2 ? '#e9faff' : controlColor;
+    const sx = position.x + Math.cos(angle) * radius;
+    const sy = position.y + Math.sin(angle) * radius * .72;
+    ctx.fillStyle = spark % 2 ? '#f5e9bf' : controlColor;
     ctx.beginPath(); ctx.moveTo(sx, sy - 2.4); ctx.lineTo(sx + 2.1, sy);
     ctx.lineTo(sx, sy + 2.4); ctx.lineTo(sx - 2.1, sy); ctx.closePath(); ctx.fill();
   }
-  ctx.globalAlpha = 1;
-
-  // Four heavy wheels, a timber bed, iron braces, and bright crystal cargo.
-  const scale = Math.max(.78, Math.min(1.18, maze.cell / 68));
-  ctx.translate(cartX, track.y);
-  ctx.scale(scale, scale);
-  for (const x of [-16, 16]) for (const y of [-10, 10]) {
-    ctx.fillStyle = '#111820'; ctx.strokeStyle = '#aeb7bf'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x, y + 7, 5.2, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#6f7880'; ctx.beginPath(); ctx.arc(x, y + 7, 1.7, 0, TAU); ctx.fill();
-  }
-  ctx.fillStyle = '#754b2c'; ctx.strokeStyle = '#171b20'; ctx.lineWidth = 3;
-  roundedRect(ctx, -24, -16, 48, 27, 5); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#bd8a54'; ctx.fillRect(-20, -13, 40, 4);
-  ctx.strokeStyle = '#4c5660'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(-20, -14); ctx.lineTo(-20, 7); ctx.moveTo(20, -14); ctx.lineTo(20, 7); ctx.stroke();
-  for (let shard = 0; shard < 4; shard += 1) {
-    const sx = -12 + shard * 8;
-    const sy = shard % 2 ? -23 : -21;
-    const sparkle = Math.sin(time * 7 + shard * 2) * 1.7;
-    ctx.fillStyle = shard % 2 ? '#70d9fb' : '#c2f5ff';
-    ctx.strokeStyle = '#e4fcff'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(sx, sy - 8 - sparkle); ctx.lineTo(sx + 5, sy); ctx.lineTo(sx, sy + 6); ctx.lineTo(sx - 5, sy); ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
-  ctx.restore();
   ctx.restore();
 }
 
@@ -1496,7 +1607,7 @@ function drawTanksPreview(canvas, sizeName = 'classic', playerCount = 2, botCoun
   const mazePlayers = options.survival ? playerCount + MAX_SURVIVAL_BOTS : totalPlayers;
   const seed = Number.isFinite(Number(options.mapSeed)) ? Number(options.mapSeed) : 0x54a91c3d;
   const maze = createMaze(sizeName, seed, mazePlayers, Boolean(options.objectiveMode || options.soccerMode || options.payloadMode), Boolean(options.soccerMode), Boolean(options.survival), Boolean(options.soulMode), Boolean(options.soulMode && options.teamMode && options.teamCount === 4), options.mode === 'ctf', Boolean(options.payloadMode));
-  drawBoard(ctx, maze, options.payloadMode ? 'payload' : 'standard');
+  drawBoard(ctx, maze);
   const largeMatchBlueBots = totalPlayers > 8 && !options.teamMode;
   const bluePaletteIndex = PALETTES.findIndex((palette) => palette.name === 'Blue');
   const botPaletteIndex = largeMatchBlueBots ? bluePaletteIndex
@@ -1507,8 +1618,7 @@ function drawTanksPreview(canvas, sizeName = 'classic', playerCount = 2, botCoun
     : [];
   if (options.payloadMode) {
     const palettes = teamPaletteIndices.map((index) => PALETTES[index] || PALETTES[0]);
-    const track = payloadTrackGeometry(maze);
-    drawPayloadScene(ctx, maze, { x: (track.left + track.right) / 2 }, palettes, 0);
+    drawPayloadScene(ctx, maze, createPayloadState(maze), palettes, 0);
   }
   if (options.soccerMode) {
     const centerX = maze.left + maze.width / 2;
@@ -2270,9 +2380,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const teamMode = teamSize > 0;
   const teamCount = teamMode ? (soccerMode || gameOptions.mode === 'ctf' || payloadMode ? 2 : objectiveMode ? DUO_TEAM_COUNT : teamSize === 2 ? DUO_TEAM_COUNT : TRIO_TEAM_COUNT) : 0;
   humanPlayerCount = Math.max(1, Math.min(soccerMode ? Math.min(3, teamSize * 2)
-    : gameOptions.mode === 'ctf' || payloadMode ? teamSize === 1 ? 2 : Math.min(3, teamSize)
+    : gameOptions.mode === 'ctf' || payloadMode ? maxLocalPlayersForTeams(2, teamSize)
     : teamMode && !objectiveMode ? teamSize : objectiveMode && teamSize === 2 ? 2 : 3, Number(humanPlayerCount) || 2));
-  botCount = gameOptions.mode === 'ctf' || payloadMode ? Math.max(0, 2 * teamSize - humanPlayerCount)
+  botCount = gameOptions.mode === 'ctf' || payloadMode ? requiredTeamBotCount(2, teamSize, humanPlayerCount)
     : survivalMode ? survivalBotsForWave(1, humanPlayerCount)
     : soccerMode ? Math.max(0, Math.min(2 * teamSize - humanPlayerCount, Number(botCount) || 0))
       : teamMode ? Math.max(0, Math.min(teamCount * teamSize - humanPlayerCount, Number(botCount) || 0))
@@ -2298,10 +2408,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const controls = assignedControlIds.map((id) => CONTROL_PROFILES[id]);
   const initialMapSeed = Number.isFinite(Number(gameOptions.mapSeed)) ? Number(gameOptions.mapSeed) : Math.random() * 0xffffffff;
   let maze = createMaze(sizeName, initialMapSeed, mapPlayerCount, objectiveMode || soccerMode, soccerMode, survivalMode, soulMode, soulMode && teamMode && teamCount === 4, gameOptions.mode === 'ctf', payloadMode);
-  let payloadCart = payloadMode ? (() => {
-    const track = payloadTrackGeometry(maze);
-    return { ...track, x: (track.left + track.right) / 2, teamIndex: null, contested: false, pushers: 0 };
-  })() : null;
+  let payloadCart = payloadMode ? createPayloadState(maze) : null;
   const objectiveCenter = () => ({ x: maze.left + maze.width / 2, y: maze.top + maze.height / 2 });
   const soccerCenterY = () => maze.top + (Math.floor((maze.rows - 2) / 2) + 1) * maze.cell;
   const hillBounds = () => ({ halfWidth: maze.cell * 1.416, halfHeight: maze.cell * 1.416 });
@@ -2388,19 +2495,21 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     }).join('');
   const root = document.createElement('section');
   root.className = playerCount > 10 ? 'tanks-game has-many-players' : 'tanks-game';
+  root.dataset.mode = gameOptions.mode || 'battle';
+  root.dataset.humanPlayers = String(humanPlayerCount);
+  root.dataset.botCount = String(botCount);
   root.innerHTML = [
     '<div class="tanks-stage">',
-    '<canvas class="tanks-canvas" width="1200" height="600" aria-label="Local tank maze match"></canvas>',
-    '<div class="tanks-round-message" aria-live="polite"></div>',
-    '<div class="tanks-pause-overlay is-hidden" aria-live="polite"><div class="tanks-pause-card"><span class="tanks-pause-kicker">MATCH PAUSED</span><strong>Paused</strong><div class="tanks-pause-actions"><button class="tanks-pause-continue" type="button">CONTINUE</button><button class="tanks-pause-menu" type="button">BACK TO HOME</button></div></div></div>',
-    '<div class="tanks-overlay is-hidden" aria-live="polite"><div class="tanks-overlay-card">',
-    '<div class="tanks-result-hero"><span class="tanks-result-emblem" aria-hidden="true">✦</span><div class="tanks-result-heading"><span class="tanks-result-kicker">MATCH COMPLETE</span><strong class="tanks-result-title"></strong><span class="tanks-result-score"></span></div></div>',
+    '<canvas class="tanks-canvas" width="1200" height="600" role="application" aria-roledescription="tank game" aria-label="Tanks match. Use the selected controls to move and shoot. Press Escape to pause."></canvas>',
+    '<div class="tanks-round-message" role="status" aria-live="polite"></div>',
+    '<div class="tanks-pause-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="tanksPauseTitle" aria-describedby="tanksPauseMessage"><div class="tanks-pause-card"><span class="tanks-pause-kicker">MATCH PAUSED</span><strong id="tanksPauseTitle">Paused</strong><p id="tanksPauseMessage" class="tanks-pause-message"></p><div class="tanks-pause-actions"><button class="tanks-pause-continue" type="button">CONTINUE</button><button class="tanks-pause-menu" type="button">BACK TO HOME</button></div></div></div>',
+    '<div class="tanks-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="tanksResultTitle"><div class="tanks-overlay-card">',
+    '<div class="tanks-result-hero"><span class="tanks-result-emblem" aria-hidden="true">✦</span><div class="tanks-result-heading"><span class="tanks-result-kicker">MATCH COMPLETE</span><strong class="tanks-result-title" id="tanksResultTitle"></strong><span class="tanks-result-score"></span></div></div>',
     '<div class="tanks-result-stats"></div>',
     '<div class="tanks-result-actions"><button class="play-button tanks-result-menu-button" type="button">BACK TO HOME</button><button class="play-button tanks-result-button" type="button">PLAY AGAIN</button></div>',
     '</div></div></div>',
     '<footer class="tanks-hud">',
-    `<div class="tanks-hud-topline">${timedMode ? '<time class="tanks-match-clock" aria-label="Time remaining">3:00</time>' : ''}</div>`,
-    `<div class="tanks-scores">${footerScores}</div>`,
+    `<div class="tanks-scores" role="group" aria-label="Match scores">${footerScores}</div>`,
     '</footer>'
   ].join('');
   mount.replaceChildren(root);
@@ -2412,6 +2521,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const pauseOverlay = $('.tanks-pause-overlay');
   const pauseContinueButton = $('.tanks-pause-continue');
   const pauseMenuButton = $('.tanks-pause-menu');
+  const pauseKicker = $('.tanks-pause-kicker');
+  const pauseTitle = $('#tanksPauseTitle');
+  const pauseMessage = $('#tanksPauseMessage');
   const resultTitle = $('.tanks-result-title');
   const resultKicker = $('.tanks-result-kicker');
   const resultScore = $('.tanks-result-score');
@@ -2420,7 +2532,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const resultButton = $('.tanks-result-button');
   const resultMenuButton = $('.tanks-result-menu-button');
   const roundMessage = $('.tanks-round-message');
-  const matchClockNode = $('.tanks-match-clock');
+  const matchClockNode = document.getElementById('otherGameClock');
   const scoreNodes = Array.from(root.querySelectorAll('.tanks-player-score'));
   const keys = new Set();
   let tanks = createTanks(maze, playerCount, humanPlayerCount, humanColorIndices,
@@ -2451,6 +2563,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   let destroyed = false;
   let isGamePaused = false;
   let frameFailed = false;
+  let canvasContextLost = false;
   let lastRoundMessage = null;
   let lastRoundMessageClass = null;
   let lastMatchClockText = null;
@@ -2489,7 +2602,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const resultPortraits = [];
     resultStats.innerHTML = `<div class="tanks-stats-heading">FINAL LINEUP</div><div class="tanks-final-grid ${entries.length > 8 ? 'is-crowded' : ''}">${entries.map(({ tank, index }, place) => {
       const palette = PALETTES[tank.paletteIndex] || PALETTES[0];
-      const label = tank.isBot ? `BOT ${index - humanPlayerCount + 1}` : `PLAYER ${index + 1}`;
+      const label = tank.isBot ? `BOT ${index - humanPlayerCount + 1}` : `P${index + 1}`;
       const stats = matchStats[index] || { points: 0, kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0, payloadSeconds: 0 };
       const personalScore = playerResultCardScore(stats, gameOptions.mode);
       const scoreValue = personalScore.value;
@@ -2519,7 +2632,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         ...tank,
         x: canvas.width / 2,
         y: canvas.height / 2 + 1,
-        angle: -Math.PI / 2,
+        angle: Math.PI / 2,
         scale: 1.3,
         radius: TANK_RADIUS * 1.3,
         exploding: false,
@@ -2546,6 +2659,25 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     overlay.classList.remove('is-hidden');
     pauseOverlay.classList.add('is-hidden');
     setRoundMessage('', 'tanks-round-message');
+    if (document.hasFocus()) resultButton.focus();
+  }
+
+  function showCrashRecovery() {
+    frameFailed = true;
+    isGamePaused = true;
+    keys.clear();
+    mouseDown = false;
+    cancelAnimationFrame(frameId);
+    frameId = 0;
+    pauseKicker.textContent = 'MATCH RECOVERY';
+    pauseTitle.textContent = 'The match paused';
+    pauseMessage.textContent = 'A display error interrupted this round. Restart the match to keep playing.';
+    pauseContinueButton.textContent = 'RESTART MATCH';
+    pauseContinueButton.disabled = canvasContextLost;
+    pauseOverlay.classList.add('is-recovery');
+    pauseOverlay.classList.remove('is-hidden');
+    reportPauseState(true);
+    if (document.hasFocus()) pauseContinueButton.focus();
   }
 
   function nextPowerSpawnDelay() {
@@ -2565,6 +2697,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   function updateMatchClock() {
     if (!matchClockNode) return;
+    const shouldHideClock = !timedMode;
+    if (matchClockNode.hidden !== shouldHideClock) matchClockNode.hidden = shouldHideClock;
+    if (!timedMode) return;
     const text = formatMatchClock(matchTimeRemaining);
     const urgent = matchTimeRemaining <= 10;
     if (text !== lastMatchClockText) {
@@ -2634,7 +2769,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     keys.clear();
     mouseDown = false;
     const teamName = (PALETTES[teamPaletteIndices[winner] ?? winner]?.name || `TEAM ${winner + 1}`).toUpperCase();
-    showResult(`${teamName} TEAM WINS`, 'CART DELIVERED', { teamIndex: winner });
+    showResult(`${teamName} TEAM WINS`, 'CROWN DELIVERED', { teamIndex: winner });
   }
 
   function teamHome(tank) {
@@ -2680,20 +2815,21 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         for (const { index } of inside) {
           if (tanks[index].teamIndex === payloadCart.teamIndex) matchStats[index].payloadSeconds += dt;
         }
-        const centerX = (payloadCart.left + payloadCart.right) / 2;
-        const goalLeft = payloadCart.left + maze.cell * .5;
-        const goalRight = payloadCart.right - maze.cell * .5;
-        payloadCart.x += (payloadCart.teamIndex === 0 ? 1 : -1) * payloadSpeedForPlayers(payloadCart.pushers) * dt;
-        payloadCart.x = Math.max(goalLeft, Math.min(goalRight, payloadCart.x));
-        if ((payloadCart.teamIndex === 0 && payloadCart.x >= goalRight)
-          || (payloadCart.teamIndex === 1 && payloadCart.x <= goalLeft)) {
+        const direction = payloadCart.teamIndex === 0 ? 1 : -1;
+        payloadCart.distance = Math.max(payloadCart.track.start, Math.min(payloadCart.track.end,
+          payloadCart.distance + direction * payloadSpeedForPlayers(payloadCart.pushers) * dt));
+        Object.assign(payloadCart, payloadPointAtDistance(payloadCart.track, payloadCart.distance));
+        if ((payloadCart.teamIndex === 0 && payloadCart.distance >= payloadCart.track.end)
+          || (payloadCart.teamIndex === 1 && payloadCart.distance <= payloadCart.track.start)) {
           finishPayloadMatch(payloadCart.teamIndex);
         }
-        // Track each side's distance from the midpoint toward the opposing mine.
+        // Track each side's distance along the curved route to the other base.
         for (let team = 0; team < scoreNodes.length; team += 1) {
-          const progress = payloadProgressForTeam(payloadCart.x, centerX, goalLeft, goalRight, team);
-          scoreNodes[team].textContent = `${progress}%`;
-          scoreNodes[team].setAttribute('aria-label', `Team ${team + 1} cart progress ${progress}%`);
+          const progress = payloadProgressForTeam(payloadCart.distance, payloadCart.track.midpoint,
+            payloadCart.track.start, payloadCart.track.end, team);
+          if (scoreNodes[team].textContent !== `${progress}%`) scoreNodes[team].textContent = `${progress}%`;
+          const label = `Team ${team + 1} crown progress ${progress}%`;
+          if (scoreNodes[team].getAttribute('aria-label') !== label) scoreNodes[team].setAttribute('aria-label', label);
         }
       }
       return;
@@ -3309,7 +3445,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function updateScore() {
-    scoreNodes.forEach((node, index) => { node.textContent = payloadMode ? '0%' : String(scores[index]); });
+    scoreNodes.forEach((node, index) => {
+      const value = payloadMode ? '0%' : String(scores[index]);
+      if (node.textContent !== value) node.textContent = value;
+      const name = node.parentElement?.querySelector('.tanks-player-name')?.textContent || `Player ${index + 1}`;
+      const label = `${name} score ${value}`;
+      if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
+    });
     updateMatchClock();
     if (survivalMode) saveSurvivalRecord();
   }
@@ -3336,10 +3478,16 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     eliminationMessage = '';
     eliminationMessageTimer = 0;
     if (soccerMode) soccerBall = makeSoccerBall();
+    if (payloadMode && payloadCart) Object.assign(payloadCart, createPayloadState(maze));
     if (!preserveCaptureMessage) captureMessageTimer = 0;
     setRoundMessage('', 'tanks-round-message');
     overlay.classList.add('is-hidden');
     pauseOverlay.classList.add('is-hidden');
+    pauseOverlay.classList.remove('is-recovery');
+    pauseKicker.textContent = 'MATCH PAUSED';
+    pauseTitle.textContent = 'Paused';
+    pauseMessage.textContent = '';
+    pauseContinueButton.textContent = 'CONTINUE';
     isGamePaused = false;
     reportPauseState(false);
     lastFrame = 0;
@@ -3374,10 +3522,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       scores = [0];
     } else {
       maze = createMaze(sizeName, Math.random() * 0xffffffff, playerCount, objectiveMode || soccerMode, soccerMode, survivalMode, soulMode, soulMode && teamMode && teamCount === 4, gameOptions.mode === 'ctf', payloadMode);
-      if (payloadMode) {
-        const track = payloadTrackGeometry(maze);
-        payloadCart = { ...track, x: (track.left + track.right) / 2, teamIndex: null, contested: false, pushers: 0 };
-      }
+      if (payloadMode) payloadCart = createPayloadState(maze);
       scores = Array(teamMode ? teamCount : playerCount).fill(0);
       mapWinsOnLayout = 0;
     }
@@ -4042,9 +4187,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         const ownFlag = ctfFlags.find((flag) => flag.teamIndex === tank.teamIndex);
         const enemyFlag = ctfFlags.find((flag) => flag.teamIndex !== tank.teamIndex);
         ctfOwnFlag = ownFlag;
-        const activeTeamBots = tanks.filter((member) => member.isBot && !member.exploding
-          && member.teamIndex === tank.teamIndex);
-        const defenderBot = teamSize > 1 && activeTeamBots.length > 1
+        const activeTeam = tanks.filter((member) => !member.exploding && member.teamIndex === tank.teamIndex);
+        const activeTeamBots = activeTeam.filter((member) => member.isBot);
+        const defenderBot = teamSize > 1 && activeTeam.length > 1 && activeTeamBots.length > 0
           ? activeTeamBots.reduce((best, member) => !best
             || Math.hypot(member.x - ownFlag.homeX, member.y - ownFlag.homeY)
               < Math.hypot(best.x - ownFlag.homeX, best.y - ownFlag.homeY) ? member : best, null)
@@ -4075,19 +4220,21 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
           objectivePoint = { x: enemyFlag.homeX, y: enemyFlag.homeY };
         }
         if (ownFlag?.carrier === null) {
-          const flagThreat = enemies.filter(({ tank: enemy }) =>
-            Math.hypot(enemy.x - ownFlag.homeX, enemy.y - ownFlag.homeY) <= maze.cell * 3.2)
-            .sort((a, b) => Math.hypot(a.tank.x - ownFlag.homeX, a.tank.y - ownFlag.homeY)
-              - Math.hypot(b.tank.x - ownFlag.homeX, b.tank.y - ownFlag.homeY))[0];
+          const flagThreat = enemies.reduce((best, candidate) => {
+            const distance = Math.hypot(candidate.tank.x - ownFlag.homeX, candidate.tank.y - ownFlag.homeY);
+            return distance <= maze.cell * 3.2 && (!best || distance < best.distance)
+              ? { ...candidate, distance } : best;
+          }, null);
           if (flagThreat) priorityEnemy = flagThreat;
           const center = objectiveCenter();
           const towardCenterX = center.x - ownFlag.homeX;
           const towardCenterY = center.y - ownFlag.homeY;
           const centerDistance = Math.hypot(towardCenterX, towardCenterY) || 1;
-          ctfGuardPoint = {
-            x: ownFlag.homeX + towardCenterX / centerDistance * maze.cell * .82,
-            y: ownFlag.homeY + towardCenterY / centerDistance * maze.cell * .82
-          };
+          const frontline = activeTeam.reduce((sum, member) =>
+            sum + (member.x - ownFlag.homeX) * towardCenterX + (member.y - ownFlag.homeY) * towardCenterY, 0)
+            / (centerDistance * Math.max(1, activeTeam.length));
+          ctfGuardPoint = flagDefenderPatrolPoint(ownFlag, center, frontline, maze.cell,
+            simTime, tank.player * 1.9, Boolean(flagThreat));
           if (enemyFlag && enemyFlag.carrier === null && !carryingTeamFlag && !ctfFlagDefender) {
             const towardCenter = { x: towardCenterX / centerDistance, y: towardCenterY / centerDistance };
             ctfAttackRallyPoint = {
@@ -4107,7 +4254,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
             }
             if (attackers.length >= 2 && gathered < Math.min(2, attackers.length)) {
               if (!brain.ctfRallySpent && brain.ctfRallyUntil <= 0) {
-                if (Math.random() < .72) brain.ctfRallyUntil = simTime + randomBetween(2.2, 3.6);
+                if (Math.random() < .42) brain.ctfRallyUntil = simTime + randomBetween(.8, 1.6);
                 else brain.ctfRallySpent = true;
               }
               if (brain.ctfRallyUntil > simTime) ctfGroupWaiting = true;
@@ -4342,12 +4489,20 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const soccerThreatCandidate = soccerMode && brain.soccerRole === 'goalkeeper'
       && Number.isInteger(brain.soccerThreatPlayer) ? tanks[brain.soccerThreatPlayer] : null;
     const outOfAmmo = tank.ammo <= 0 || tank.reloadTimer > 0;
-    const reloadEnemy = outOfAmmo ? tanks.map((candidate, candidateIndex) => ({
-      tank: candidate,
-      distance: Math.hypot(candidate.x - tank.x, candidate.y - tank.y),
-      candidateIndex
-    })).filter(({ tank: candidate, candidateIndex }) => candidateIndex !== index && !candidate.exploding
-      && !(tank.teamId && candidate.teamId === tank.teamId)).sort((a, b) => a.distance - b.distance)[0]?.tank : null;
+    let reloadEnemy = null;
+    if (outOfAmmo) {
+      let nearestDistance = Infinity;
+      for (let candidateIndex = 0; candidateIndex < tanks.length; candidateIndex += 1) {
+        const candidate = tanks[candidateIndex];
+        if (candidateIndex === index || candidate.exploding
+          || (tank.teamId && candidate.teamId === tank.teamId)) continue;
+        const distance = Math.hypot(candidate.x - tank.x, candidate.y - tank.y);
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          reloadEnemy = candidate;
+        }
+      }
+    }
     const target = targetCandidate && !targetCandidate.exploding ? targetCandidate
       : soccerThreatCandidate && !soccerThreatCandidate.exploding ? soccerThreatCandidate
         : reloadEnemy;
@@ -4862,7 +5017,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function render() {
-    drawBoard(ctx, maze, payloadMode ? 'payload' : 'standard');
+    drawBoard(ctx, maze);
     drawObjectiveGround();
     drawSoccerBall();
     tanks.forEach((tank) => drawLaserAim(ctx, tank, maze));
@@ -4986,13 +5141,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       render();
     } catch (error) {
       console.error('Tanks game paused after a frame error:', error);
-      frameFailed = true;
-      isGamePaused = true;
-      keys.clear();
-      mouseDown = false;
-      setRoundMessage('GAME PAUSED · RESTART MATCH', 'tanks-round-message visible is-result');
+      showCrashRecovery();
     } finally {
-      if (!destroyed && !frameFailed) frameId = requestAnimationFrame(frame);
+      if (!destroyed && !frameFailed && !isGamePaused) frameId = requestAnimationFrame(frame);
     }
   }
 
@@ -5023,14 +5174,33 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     canvas.setPointerCapture?.(event.pointerId);
   }
   function onPointerUp() { mouseDown = false; }
+  function onCanvasContextLost(event) {
+    event.preventDefault();
+    if (!destroyed && !frameFailed) {
+      canvasContextLost = true;
+      console.warn('Tanks canvas context was lost; pausing for recovery.');
+      showCrashRecovery();
+    }
+  }
+  function onCanvasContextRestored() {
+    canvasContextLost = false;
+    if (frameFailed) {
+      pauseContinueButton.disabled = false;
+      pauseMessage.textContent = 'The display is ready. Restart the match to keep playing.';
+      if (document.hasFocus()) pauseContinueButton.focus();
+    }
+  }
   function pauseGame() {
     if (destroyed || frameFailed || matchOver || isGamePaused) return;
     isGamePaused = true;
+    cancelAnimationFrame(frameId);
+    frameId = 0;
     keys.clear();
     mouseDown = false;
     lastFrame = 0;
     pauseOverlay.classList.remove('is-hidden');
     reportPauseState(true);
+    if (document.hasFocus()) pauseContinueButton.focus();
   }
   function resumeGame() {
     if (destroyed || frameFailed || document.hidden || !isGamePaused) return;
@@ -5040,6 +5210,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     lastFrame = 0;
     pauseOverlay.classList.add('is-hidden');
     reportPauseState(false);
+    frameId = requestAnimationFrame(frame);
   }
   function togglePause() {
     const wasPaused = isGamePaused;
@@ -5054,7 +5225,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   resultButton.addEventListener('click', restartMatch);
   resultMenuButton.addEventListener('click', () => gameOptions.onMenu?.());
-  pauseContinueButton.addEventListener('click', resumeGame);
+  pauseContinueButton.addEventListener('click', () => frameFailed ? restartMatch() : resumeGame());
   pauseMenuButton.addEventListener('click', () => gameOptions.onMenu?.());
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
@@ -5065,6 +5236,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerUp);
+  canvas.addEventListener('contextlost', onCanvasContextLost);
+  canvas.addEventListener('contextrestored', onCanvasContextRestored);
   reportPauseState(false);
   updateScore();
   frameId = requestAnimationFrame(frame);
@@ -5085,9 +5258,11 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('contextlost', onCanvasContextLost);
+      canvas.removeEventListener('contextrestored', onCanvasContextRestored);
       keys.clear();
     }
   };
 }
 
-export { startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, CONTROL_PROFILES };
+export { startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, CONTROL_PROFILES, maxLocalPlayersForTeams, requiredTeamBotCount };

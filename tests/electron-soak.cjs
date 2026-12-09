@@ -29,6 +29,19 @@ async function startMode(mode) {
   await evaluate(`document.querySelector('[data-game="${mode}"]').click()`);
   await evaluate(`document.getElementById('startButton').click()`);
   await waitFor("document.querySelector('.tanks-canvas') && !document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+  const shouldShowTimer = ['hill', 'ctf', 'soul'].includes(mode);
+  assert.equal(await evaluate("document.getElementById('otherGameClock').hidden"), !shouldShowTimer,
+    `${mode}: timer is shown below the game name only when the mode has a time limit`);
+  if (shouldShowTimer) {
+    assert.equal(await evaluate("document.getElementById('otherGameClock').textContent"), '3:00',
+      `${mode}: selected timer appears in the top bar`);
+  }
+  if (mode === 'ctf') {
+    assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.humanPlayers"), '1',
+      'Flag Capture Solo starts with the selected single local player');
+    assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), '1',
+      'Flag Capture fills the opposing solo slot with a bot');
+  }
   if (mode === 'payload') {
     assert.equal(await evaluate("document.querySelectorAll('.tanks-player').length"), 2,
       'Payload has one progress card for each team');
@@ -54,6 +67,7 @@ async function startMode(mode) {
   await waitFor("document.getElementById('otherPause').textContent === 'RESUME'");
   await evaluate("document.querySelector('.tanks-pause-menu').click()");
   await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+  assert.equal(await evaluate("document.activeElement.id"), 'startButton', `${mode}: keyboard focus returns to setup`);
 }
 
 app.whenReady().then(async () => {
@@ -68,7 +82,8 @@ app.whenReady().then(async () => {
     const details = args[1];
     const level = typeof details === 'object' ? details.level : args[1];
     const message = typeof details === 'object' ? details.message : args[2];
-    if (Number(level) >= 2 && !String(message).includes('Electron Security Warning')) {
+    if (Number(level) >= 2 && !String(message).includes('Electron Security Warning')
+      && !String(message).includes('Tanks canvas context was lost; pausing for recovery')) {
       failures.push(`Renderer console error: ${message}`);
     }
   });
@@ -118,8 +133,56 @@ app.whenReady().then(async () => {
     assert.equal(await evaluate("document.getElementById('soundSetup').getAttribute('aria-pressed')"), 'true', 'mute button updates its state');
     await evaluate("document.getElementById('soundSettingsToggle').click()");
     assert.equal(await evaluate("document.getElementById('soundSetup').getAttribute('aria-pressed')"), 'false', 'settings can restore sound');
+    await evaluate("document.getElementById('settingsNav').click()");
+    assert.equal(await evaluate("document.activeElement.id"), 'settingsBack', 'Settings opens with focus on Back');
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    assert.equal(await evaluate("document.activeElement.id"), 'settingsNav', 'Escape returns focus to the Settings button');
 
     for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soul', 'payload']) await startMode(mode);
+
+    await evaluate(`
+      document.querySelector('[data-game="ctf"]').click();
+      document.querySelector('[data-count="1"]').click();
+      document.getElementById('startButton').click();
+    `);
+    await waitFor("document.querySelector('.tanks-game[data-mode=\"ctf\"]')");
+    assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), '1',
+      'solo Flag Capture supplies an opposing bot');
+    const ctfUntil = Date.now() + (Number(process.env.TANKS_CTF_SOAK_SECONDS) || 40) * 1000;
+    let ctfScore = ['0', '0'];
+    while (Date.now() < ctfUntil && ctfScore.every(score => score === '0')) {
+      await pause(1000);
+      ctfScore = await evaluate("Array.from(document.querySelectorAll('.tanks-player-score')).map(node => node.textContent)");
+      assert.equal(await evaluate("(window.__soakErrors || []).length"), 0, 'Flag Capture AI runs without renderer exceptions');
+    }
+    assert.ok(ctfScore.some(score => Number(score) > 0),
+      `Flag Capture bots failed to complete a capture during the ${Number(process.env.TANKS_CTF_SOAK_SECONDS) || 40}s solo soak (scores: ${ctfScore.join(', ')})`);
+    await evaluate("document.getElementById('otherBack').click()");
+    await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+
+    await evaluate(`
+      document.querySelector('[data-game="battle"]').click();
+      document.getElementById('startButton').click();
+      const canvas = document.querySelector('.tanks-canvas');
+      canvas.dispatchEvent(new Event('contextlost', { cancelable: true }));
+    `);
+    await waitFor("document.querySelector('.tanks-pause-overlay.is-recovery')");
+    assert.equal(await evaluate("document.querySelector('.tanks-pause-overlay').getAttribute('role')"), 'dialog',
+      'render recovery is announced as an accessible dialog');
+    assert.equal(await evaluate("document.querySelector('.tanks-pause-continue').textContent"), 'RESTART MATCH',
+      'recovery gives a direct restart action');
+    assert.equal(await evaluate("document.querySelector('.tanks-pause-menu').textContent"), 'BACK TO HOME',
+      'recovery keeps a safe way back to setup');
+    assert.equal(await evaluate("document.querySelector('.tanks-pause-continue').disabled"), true,
+      'canvas recovery waits for the display context to return');
+    await evaluate("document.querySelector('.tanks-canvas').dispatchEvent(new Event('contextrestored'))");
+    assert.equal(await evaluate("document.querySelector('.tanks-pause-continue').disabled"), false,
+      'canvas recovery enables restart after context restoration');
+    await evaluate("document.querySelector('.tanks-pause-continue').click()");
+    await waitFor("document.querySelector('.tanks-pause-overlay').classList.contains('is-hidden')");
+    await waitFor("document.getElementById('otherPause').textContent === 'PAUSE'");
+    await evaluate("document.getElementById('otherBack').click()");
+    await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
 
     await evaluate(`
       document.querySelector('[data-game="battle"]').click();
