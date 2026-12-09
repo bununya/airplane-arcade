@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.7
+
+- Added more walls to Flag Capture while keeping its routes connected and the center open.
+- Flag carriers now move 15% slower.
+- Moved Soul Hunter Duos bases to the four map corners and kept Free-for-All bases at least one grid cell apart, expanding the map when needed.
+- Enlarged match-end stats and removed bot entries from Survival results.
+
 ## 2.1.6
 
 - Flag carriers move 25% slower, giving defenders more time to intercept them.

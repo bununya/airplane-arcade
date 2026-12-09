@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{ startTanksGame, drawTanksPreview, getMapDimensions, MAP_SIZES, CONTROL_PROFILES \};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseSoccerSpawnCells, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -66,6 +66,68 @@ test('mirrored objective and soccer maps remain connected across varied seeds', 
     const field = engine.getMazeRouteField(maze, { col: 0, row: 0 });
     assert.ok([...field.distances].every((distance) => distance >= 0), `${sizeName}/${players}/${seed}`);
   }
+});
+
+test('Flag Capture keeps connected layouts while opening fewer extra passages', () => {
+  const internalWalls = (maze) => {
+    let count = 0;
+    for (let row = 0; row < maze.rows; row += 1) {
+      for (let col = 0; col < maze.cols; col += 1) {
+        if (col < maze.cols - 1 && maze.grid[row][col].right) count += 1;
+        if (row < maze.rows - 1 && maze.grid[row][col].bottom) count += 1;
+      }
+    }
+    return count;
+  };
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const openMap = engine.createMaze('tiny', seed, 8, true);
+    const flagMap = engine.createMaze('tiny', seed, 8, true, false, false, false, false, true);
+    assert.ok(internalWalls(flagMap) >= internalWalls(openMap), `Flag Capture has fewer walls at seed ${seed}`);
+    const routes = engine.getMazeRouteField(flagMap, { col: 0, row: 0 });
+    assert.ok([...routes.distances].every((distance) => distance >= 0), `Flag Capture disconnected at seed ${seed}`);
+  }
+});
+
+test('Soul Hunter FFA bases keep a full grid cell between every pair', () => {
+  for (const players of [1, 2, 4, 9, 24, 27]) {
+    const maze = engine.createMaze('tiny', players * 313, players, false, false, false, true);
+    const bases = engine.chooseSoulSpawnCells(maze, players);
+    assert.equal(bases.length, players);
+    for (const base of bases) {
+      assert.ok(base.col > 0 && base.col < maze.cols - 1);
+      assert.ok(base.row > 0 && base.row < maze.rows - 1);
+    }
+    for (let left = 0; left < bases.length; left += 1) {
+      for (let right = left + 1; right < bases.length; right += 1) {
+        const separation = Math.max(Math.abs(bases[left].col - bases[right].col), Math.abs(bases[left].row - bases[right].row));
+        assert.ok(separation >= 2, `FFA bases ${left} and ${right} are adjacent for ${players} players`);
+      }
+    }
+  }
+});
+
+test('Soul Hunter Duos bases and team spawn pockets use the four outer corners', () => {
+  const maze = engine.createMaze('tiny', 1122, 8, false, false, false, true, true);
+  const pockets = engine.soulTeamSpawnPockets(maze);
+  assert.deepEqual(pockets.map(({ base }) => base), [
+    { col: 0, row: 0 }, { col: maze.cols - 1, row: 0 },
+    { col: maze.cols - 1, row: maze.rows - 1 }, { col: 0, row: maze.rows - 1 }
+  ]);
+  const spawns = engine.chooseSoulTeamSpawnCells(maze, 4, 2);
+  assert.equal(spawns.length, 8);
+  for (let team = 0; team < 4; team += 1) {
+    const base = pockets[team].base;
+    assert.ok(spawns.filter((spawn) => spawn.teamIndex === team).every((spawn) =>
+      spawn.teamSpawnCol === base.col && spawn.teamSpawnRow === base.row));
+  }
+});
+
+test('Flag carriers move 15 percent slower and Survival results omit bots', () => {
+  assert.equal(engine.tankMaxSpeed({ carryingFlag: false }, {}), 198);
+  assert.equal(engine.tankMaxSpeed({ carryingFlag: true }, {}), 198 * .85);
+  const lineup = [{ isBot: false }, { isBot: true }, { isBot: false }, { isBot: true }];
+  assert.deepEqual(engine.resultEntriesForMatch(lineup, true).map(({ index }) => index), [0, 2]);
+  assert.deepEqual(engine.resultEntriesForMatch(lineup, false).map(({ index }) => index), [0, 1, 2, 3]);
 });
 
 test('player-scaled maps grow while preserving a valid arena size', () => {

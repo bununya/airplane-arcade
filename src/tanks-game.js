@@ -164,9 +164,15 @@ function soccerApproachPoint(ballX, ballY, goalX, goalY, distance, laneOffset = 
   };
 }
 
-function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, playerCount = 2, objectiveMode = false, soccerMode = false, survivalMode = false, soulMode = false, soulTeamMode = false) {
+function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, playerCount = 2, objectiveMode = false, soccerMode = false, survivalMode = false, soulMode = false, soulTeamMode = false, ctfMode = false) {
   const openObjectiveMap = objectiveMode || soccerMode;
-  const { cols, rows } = getMapDimensions(sizeName, playerCount);
+  const baseDimensions = getMapDimensions(sizeName, playerCount);
+  const soulColumns = Math.ceil(Math.sqrt(Math.max(1, 2 * playerCount)));
+  const soulRows = Math.ceil(playerCount / soulColumns);
+  const cols = soulMode && !soulTeamMode
+    ? Math.max(baseDimensions.cols, soulColumns * 2 + 1) : baseDimensions.cols;
+  const rows = soulMode && !soulTeamMode
+    ? Math.max(baseDimensions.rows, soulRows * 2 + 1) : baseDimensions.rows;
   const cell = Math.min((WIDTH - 44) / cols, (HEIGHT - 44) / rows);
   const tinyDimensions = getMapDimensions('tiny', playerCount);
   const tinyCell = Math.min((WIDTH - 44) / tinyDimensions.cols, (HEIGHT - 44) / tinyDimensions.rows);
@@ -283,7 +289,7 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
 
     // Four passage-density presets create distinct but equally fair layouts.
     const style = Math.floor(random() * 4);
-    const extraRatios = [.04, .12, .21, .32];
+    const extraRatios = ctfMode ? [.015, .04, .07, .11] : [.04, .12, .21, .32];
     const extraEdges = [];
     for (let row = 0; row < halfRows; row += 1) {
       for (let col = 0; col < halfCols; col += 1) {
@@ -313,7 +319,7 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
       const swap = Math.floor(random() * (index + 1));
       [extraEdges[index], extraEdges[swap]] = [extraEdges[swap], extraEdges[index]];
     }
-    extraEdges.slice(0, Math.max(8, Math.round(cols * rows * .28)))
+    extraEdges.slice(0, Math.max(ctfMode ? 3 : 8, Math.round(cols * rows * (ctfMode ? .09 : .28))))
       .forEach(([col, row, wall, nextCol, nextRow, opposite]) => {
         grid[row][col][wall] = false;
         grid[nextRow][nextCol][opposite] = false;
@@ -709,29 +715,34 @@ function chooseGroupedTeamSpawnCells(maze, teamCount, teamSize) {
 }
 
 function soulSpawnPockets(maze, playerCount = 0) {
-  const pockets = [
-    { col: 1, row: 1, dx: 1, dy: 1 },
-    { col: maze.cols - 2, row: 1, dx: -1, dy: 1 },
-    { col: maze.cols - 2, row: maze.rows - 2, dx: -1, dy: -1 },
-    { col: 1, row: maze.rows - 2, dx: 1, dy: -1 }
-  ];
-  const slots = pockets.map(({ col, row, dx, dy }) => {
-    const cells = [];
-    for (let y = 0; y < 2; y += 1) {
-      for (let x = 0; x < 3; x += 1) cells.push({ col: col + dx * x, row: row + dy * y });
-    }
-    return { base: { col, row }, cells };
-  });
-  if (playerCount > 24 && maze.cols > 8 && maze.rows > 4) {
-    const col = Math.floor(maze.cols / 2) - 1;
-    const row = Math.floor(maze.rows / 2) - 1;
-    const cells = [];
-    for (let y = 0; y < 2; y += 1) {
-      for (let x = 0; x < 3; x += 1) cells.push({ col: col + x, row: row + y });
-    }
-    slots.push({ base: cells[0], cells });
+  const candidates = [];
+  for (let row = 1; row < maze.rows - 1; row += 2) {
+    for (let col = 1; col < maze.cols - 1; col += 2) candidates.push({ col, row });
   }
-  return slots;
+  const corners = [
+    { col: 1, row: 1 },
+    { col: candidates.reduce((max, cell) => Math.max(max, cell.col), 1), row: 1 },
+    { col: candidates.reduce((max, cell) => Math.max(max, cell.col), 1), row: candidates.reduce((max, cell) => Math.max(max, cell.row), 1) },
+    { col: 1, row: candidates.reduce((max, cell) => Math.max(max, cell.row), 1) }
+  ];
+  const selected = [];
+  const addCell = (cell) => {
+    if (candidates.some((candidate) => candidate.col === cell.col && candidate.row === cell.row)
+      && !selected.some((candidate) => candidate.col === cell.col && candidate.row === cell.row)) selected.push(cell);
+  };
+  corners.forEach(addCell);
+  while (selected.length < Math.min(playerCount, candidates.length)) {
+    const available = candidates.filter((candidate) => !selected.some((cell) => cell.col === candidate.col && cell.row === candidate.row));
+    const farthest = available.map((candidate) => ({
+      candidate,
+      separation: Math.min(...selected.map((cell) => (candidate.col - cell.col) ** 2 + (candidate.row - cell.row) ** 2))
+    })).sort((a, b) => b.separation - a.separation);
+    if (!farthest.length) break;
+    const bestDistance = farthest[0].separation;
+    const equallyFar = farthest.filter((entry) => entry.separation === bestDistance);
+    addCell(equallyFar[Math.floor(Math.random() * equallyFar.length)].candidate);
+  }
+  return selected.map((base) => ({ base, cells: [base] }));
 }
 
 function soulTeamSpawnPockets(maze) {
@@ -742,13 +753,13 @@ function soulTeamSpawnPockets(maze) {
       cells: [base, { col: col + inwardX, row }, { col, row: row + inwardY }]
     };
   };
-  const rightCol = maze.cols - 2;
-  const bottomRow = maze.rows - 2;
+  const rightCol = maze.cols - 1;
+  const bottomRow = maze.rows - 1;
   return [
-    pocket(1, 1, 1, 1),
-    pocket(rightCol, 1, -1, 1),
+    pocket(0, 0, 1, 1),
+    pocket(rightCol, 0, -1, 1),
     pocket(rightCol, bottomRow, -1, -1),
-    pocket(1, bottomRow, 1, -1)
+    pocket(0, bottomRow, 1, -1)
   ];
 }
 
@@ -769,22 +780,14 @@ function chooseSoulTeamSpawnCells(maze, teamCount, teamSize) {
 }
 
 function chooseSoulSpawnCells(maze, playerCount) {
-  const pockets = soulSpawnPockets(maze, playerCount).map(({ cells }) => cells.slice());
-  pockets.forEach((cells) => {
-    for (let index = cells.length - 1; index > 0; index -= 1) {
-      const swap = Math.floor(Math.random() * (index + 1));
-      [cells[index], cells[swap]] = [cells[swap], cells[index]];
-    }
-  });
-  const spawns = [];
-  for (let player = 0; player < playerCount; player += 1) {
-    const pocketIndex = player % pockets.length;
-    let cell = pockets[pocketIndex].pop();
-    if (!cell) cell = pockets.find((entries) => entries.length)?.pop();
-    if (!cell) break;
-    spawns.push({ ...cell, teamIndex: player, teamSpawnCol: cell.col, teamSpawnRow: cell.row });
+  const bases = soulSpawnPockets(maze, playerCount).map(({ base }) => base);
+  for (let index = bases.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    [bases[index], bases[swap]] = [bases[swap], bases[index]];
   }
-  return spawns;
+  return bases.slice(0, playerCount).map((cell, player) => ({
+    ...cell, teamIndex: player, teamSpawnCol: cell.col, teamSpawnRow: cell.row
+  }));
 }
 
 function chooseSoccerSpawnCells(maze, teamSize) {
@@ -1171,7 +1174,7 @@ function drawTanksPreview(canvas, sizeName = 'classic', playerCount = 2, botCoun
   const ctx = canvas.getContext('2d');
   const totalPlayers = playerCount + botCount;
   const mazePlayers = options.survival ? playerCount + MAX_SURVIVAL_BOTS : totalPlayers;
-  const maze = createMaze(sizeName, 0x54a91c3d, mazePlayers, Boolean(options.objectiveMode || options.soccerMode), Boolean(options.soccerMode), Boolean(options.survival), Boolean(options.soulMode), Boolean(options.soulMode && options.teamMode && options.teamCount === 4));
+  const maze = createMaze(sizeName, 0x54a91c3d, mazePlayers, Boolean(options.objectiveMode || options.soccerMode), Boolean(options.soccerMode), Boolean(options.survival), Boolean(options.soulMode), Boolean(options.soulMode && options.teamMode && options.teamCount === 4), options.mode === 'ctf');
   drawBoard(ctx, maze);
   const largeMatchBlueBots = totalPlayers > 8 && !options.teamMode;
   const bluePaletteIndex = PALETTES.findIndex((palette) => palette.name === 'Blue');
@@ -1232,8 +1235,13 @@ function collidesWithWall(x, y, radius, maze) {
 
 function tankMaxSpeed(tank, maze) {
   const soulWeight = Math.pow(.95, Math.max(0, Math.floor(tank.carriedSouls || 0)));
-  const flagWeight = tank.carryingFlag ? .75 : 1;
+  const flagWeight = tank.carryingFlag ? .85 : 1;
   return TINY_MAP_MOVE_SPEED * (tank.speedScale || 1) * (maze.movementScale || 1) * soulWeight * flagWeight;
+}
+
+function resultEntriesForMatch(tanks, survivalMode) {
+  return tanks.map((tank, index) => ({ tank, index }))
+    .filter(({ tank }) => !survivalMode || !tank.isBot);
 }
 
 function bulletSpeedFor(tank, baseSpeed, type = 'normal') {
@@ -1938,7 +1946,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     CONTROL_PROFILES[controlIds[index]] ? controlIds[index] : defaultControlIds[index]
   ));
   const controls = assignedControlIds.map((id) => CONTROL_PROFILES[id]);
-  let maze = createMaze(sizeName, Math.random() * 0xffffffff, mapPlayerCount, objectiveMode || soccerMode, soccerMode, survivalMode, soulMode, soulMode && teamMode && teamCount === 4);
+  let maze = createMaze(sizeName, Math.random() * 0xffffffff, mapPlayerCount, objectiveMode || soccerMode, soccerMode, survivalMode, soulMode, soulMode && teamMode && teamCount === 4, gameOptions.mode === 'ctf');
   const objectiveCenter = () => ({ x: maze.left + maze.width / 2, y: maze.top + maze.height / 2 });
   const soccerCenterY = () => maze.top + (Math.floor((maze.rows - 2) / 2) + 1) * maze.cell;
   const hillBounds = () => ({ halfWidth: maze.cell * 1.416, halfHeight: maze.cell * 1.416 });
@@ -2116,7 +2124,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   function renderResultStats(leader = null) {
     ensureMatchStats();
-    const entries = tanks.map((tank, index) => ({ tank, index }));
+    const entries = resultEntriesForMatch(tanks, survivalMode);
     const rankingValue = ({ tank, index }) => soccerMode ? matchStats[index]?.goals || 0
       : survivalMode ? matchStats[index]?.kills || 0
         : scores[teamMode ? tank.teamIndex : index] || 0;
@@ -2937,7 +2945,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       maze = createMaze(sizeName, Math.random() * 0xffffffff, mapPlayerCount, objectiveMode, false, survivalMode, soulMode);
       scores = [0];
     } else {
-      maze = createMaze(sizeName, Math.random() * 0xffffffff, playerCount, objectiveMode || soccerMode, soccerMode, survivalMode, soulMode, soulMode && teamMode && teamCount === 4);
+      maze = createMaze(sizeName, Math.random() * 0xffffffff, playerCount, objectiveMode || soccerMode, soccerMode, survivalMode, soulMode, soulMode && teamMode && teamCount === 4, gameOptions.mode === 'ctf');
       scores = Array(teamMode ? teamCount : playerCount).fill(0);
       mapWinsOnLayout = 0;
     }

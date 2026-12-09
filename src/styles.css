@@ -270,20 +270,20 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .tanks-overlay-card[data-result-mode="soul"] { --result-accent: #a8dcff; }
 .tanks-result-stats { min-height: 0; display: grid; gap: 8px; }
 .tanks-stats-heading { color: #b8b8b8; font: 700 9px var(--mono); letter-spacing: .9px; }
-.tanks-final-grid { min-height: 0; max-height: min(48vh,360px); display: grid; grid-template-columns: repeat(auto-fit,minmax(128px,1fr)); gap: 9px; overflow: auto; padding: 2px 4px 4px 2px; scrollbar-color: #666 #252525; }
-.tanks-final-card { position: relative; min-width: 0; min-height: 184px; padding: 9px 10px 11px; display: flex; flex-direction: column; align-items: center; overflow: hidden; border: 1px solid #ffffff18; border-top: 4px solid var(--tank-color,#888); border-radius: 9px 9px 15px 15px; background: linear-gradient(180deg,color-mix(in srgb,var(--tank-color,#777) 26%,#252628) 0%,#202123 57%); box-shadow: 0 6px 15px #0005; }
+.tanks-final-grid { min-height: 0; max-height: min(54vh,420px); display: grid; grid-template-columns: repeat(auto-fit,minmax(146px,1fr)); gap: 10px; overflow: auto; padding: 3px 5px 6px 3px; scrollbar-color: #666 #252525; }
+.tanks-final-card { position: relative; min-width: 0; min-height: 218px; padding: 11px 12px 13px; display: flex; flex-direction: column; align-items: center; overflow: hidden; border: 1px solid #ffffff18; border-top: 4px solid var(--tank-color,#888); border-radius: 9px 9px 15px 15px; background: linear-gradient(180deg,color-mix(in srgb,var(--tank-color,#777) 26%,#252628) 0%,#202123 57%); box-shadow: 0 6px 15px #0005; }
 .tanks-final-card.is-winner { border-color: color-mix(in srgb,var(--tank-light,#fff) 65%,#fff); box-shadow: 0 0 18px color-mix(in srgb,var(--tank-color,#777) 33%,transparent),0 6px 15px #0005; }
-.tanks-final-rank { align-self: stretch; color: var(--tank-light,#ddd); font: 800 8px var(--mono); letter-spacing: .55px; text-align: center; }
-.tanks-final-tank { width: min(100px,86%); height: 66px; margin: 5px auto 2px; filter: drop-shadow(0 4px 4px #0008); }
+.tanks-final-rank { align-self: stretch; color: var(--tank-light,#ddd); font: 800 9px var(--mono); letter-spacing: .55px; text-align: center; }
+.tanks-final-tank { width: min(112px,88%); height: 76px; margin: 6px auto 3px; filter: drop-shadow(0 4px 4px #0008); }
 .tanks-final-card.is-winner .tanks-final-tank { animation: tanks-result-tank-bob 1.8s ease-in-out infinite; }
 @keyframes tanks-result-tank-bob { 50% { transform: translateY(-3px); } }
-.tanks-final-player { max-width: 100%; overflow: hidden; color: #f4f4f4; font: 800 9px var(--mono); letter-spacing: .45px; text-overflow: ellipsis; white-space: nowrap; }
-.tanks-final-score-label { margin-top: 8px; color: color-mix(in srgb,var(--tank-light,#eee) 75%,#fff); font: 700 7px var(--mono); letter-spacing: .7px; }
-.tanks-final-score { color: #fff; font: 800 20px/1.15 var(--display); text-shadow: 0 2px 7px #0008; }
-.tanks-final-metrics { width: 100%; margin-top: auto; padding-top: 8px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px 2px; }
+.tanks-final-player { max-width: 100%; overflow: hidden; color: #f4f4f4; font: 800 10px var(--mono); letter-spacing: .45px; text-overflow: ellipsis; white-space: nowrap; }
+.tanks-final-score-label { margin-top: 9px; color: color-mix(in srgb,var(--tank-light,#eee) 75%,#fff); font: 700 8px var(--mono); letter-spacing: .7px; }
+.tanks-final-score { color: #fff; font: 800 25px/1.15 var(--display); text-shadow: 0 2px 7px #0008; }
+.tanks-final-metrics { width: 100%; margin-top: auto; padding-top: 9px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 3px; }
 .tanks-final-metrics span { min-width: 0; display: grid; gap: 2px; text-align: center; }
-.tanks-final-metrics small { overflow: hidden; color: #b6b7b9; font: 700 6px var(--mono); letter-spacing: .45px; text-overflow: ellipsis; }
-.tanks-final-metrics b { color: #eee; font: 700 10px var(--mono); font-variant-numeric: tabular-nums; }
+.tanks-final-metrics small { overflow: hidden; color: #b6b7b9; font: 700 7px var(--mono); letter-spacing: .45px; text-overflow: ellipsis; }
+.tanks-final-metrics b { color: #eee; font: 700 12px var(--mono); font-variant-numeric: tabular-nums; }
 .tanks-bot-count-input[readonly] { opacity: .68; cursor: default; }
 .settings-credit { padding-top: 12px; border-top: 1px solid #ffffff12; color: #888; text-align: center; font: 700 8px var(--mono); letter-spacing: .75px; }
 .settings-credit strong { color: #d4d4d4; }
