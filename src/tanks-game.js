@@ -37,6 +37,15 @@ function botPowerupPriority(type, tank = {}) {
   return queued.includes(type) ? base * .2 : base;
 }
 
+function shotTimingFor(power, cooldown, reloadSpeed = 1, shotCooldownEnabled = true) {
+  const reloadMultiplier = Math.max(.5, Math.min(2, Number(reloadSpeed) || 1));
+  const speedMultiplier = power === 'rapid' ? 2 : 1;
+  return {
+    shotCooldown: shotCooldownEnabled ? cooldown / speedMultiplier : 0,
+    reloadSeconds: RELOAD_SECONDS / reloadMultiplier / speedMultiplier
+  };
+}
+
 function soccerBotRole(botSlot, teamSize) {
   if (teamSize < 2 || botSlot !== 0) return 'striker';
   return 'goalkeeper';
@@ -1706,7 +1715,9 @@ function aimAtNearbyPlayer(tank, player, tanks) {
   return closest ? closest.index : null;
 }
 
-function fire(tank, player, bullets, simTime, tanks, maze) {
+function fire(tank, player, bullets, simTime, tanks, maze, settings = {}) {
+  const reloadSpeedMultiplier = Math.max(.5, Math.min(2, Number(settings.bulletReloadSpeed) || 1));
+  const shotCooldownEnabled = settings.shotCooldownEnabled !== false;
   if (tank.reloadTimer > 0 || tank.ammo <= 0) return;
   const power = tank.power;
   const muzzleRadius = power === 'rocket' ? 7 : power === 'laser' ? 3.2 : power === 'railgun' ? 1.8 : BULLET_RADIUS;
@@ -1714,7 +1725,7 @@ function fire(tank, player, bullets, simTime, tanks, maze) {
   const muzzleWall = findWallHit({ x: tank.x, y: tank.y, radius: .01 },
     Math.cos(tank.angle) * muzzleDistance, Math.sin(tank.angle) * muzzleDistance, maze);
   if (muzzleWall) {
-    tank.cooldown = Math.max(tank.cooldown, .12);
+    if (shotCooldownEnabled) tank.cooldown = Math.max(tank.cooldown, .12);
     return;
   }
   tank.recoil = .15;
@@ -1722,9 +1733,10 @@ function fire(tank, player, bullets, simTime, tanks, maze) {
     activateQueuedPower(tank);
   };
   const finishShot = (cooldown) => {
+    const timing = shotTimingFor(power, cooldown, reloadSpeedMultiplier, shotCooldownEnabled);
     tank.ammo = Math.max(0, tank.ammo - 1);
-    tank.cooldown = cooldown;
-    if (tank.ammo === 0) tank.reloadTimer = RELOAD_SECONDS;
+    tank.cooldown = timing.shotCooldown;
+    if (tank.ammo === 0) tank.reloadTimer = timing.reloadSeconds;
   };
   if (power === 'spread') {
     for (let index = -2; index <= 2; index += 1) {
@@ -1777,7 +1789,7 @@ function fire(tank, player, bullets, simTime, tanks, maze) {
   }
   const botSprayShot = Boolean(tank.isBot && tank.bot?.sprayShotsLeft > 0 && !power);
   bullets.push(makeBullet(tank, player, tank.angle, simTime, { weapon: power || 'normal' }));
-  finishShot(power === 'rapid' ? .17 : .34);
+  finishShot(.34);
   if (power === 'rapid') {
     tank.powerUses = Math.max(0, tank.powerUses - 1);
     if (tank.powerUses === 0) consumeShotPower();
@@ -1900,6 +1912,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const objectiveMode = gameOptions.mode === 'hill' || gameOptions.mode === 'ctf';
   const soulMode = gameOptions.mode === 'soul';
   const timedMode = objectiveMode || soulMode;
+  const reloadSpeedMultiplier = Math.max(.5, Math.min(2, Number(gameOptions.bulletReloadSpeed) || 1));
+  const shotCooldownEnabled = gameOptions.shotCooldownEnabled !== false;
   const botTuning = BOT_TUNING;
   const playSound = typeof gameOptions.playSound === 'function' ? gameOptions.playSound : () => {};
   const reportPauseState = typeof gameOptions.onPauseState === 'function' ? gameOptions.onPauseState : () => {};
@@ -4322,7 +4336,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       spawnTankTrail(tank, dt, Math.hypot(tank.x - oldX, tank.y - oldY));
       if (shoot && tank.cooldown <= 0 && tank.reloadTimer <= 0 && tank.ammo > 0) {
         if (!tank.isBot) playSound('shot');
-        fire(tank, index, bullets, simTime, tanks, maze);
+        fire(tank, index, bullets, simTime, tanks, maze, { bulletReloadSpeed: reloadSpeedMultiplier, shotCooldownEnabled });
       }
     }
     for (let first = 0; first < tanks.length; first += 1) {

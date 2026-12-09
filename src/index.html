@@ -113,6 +113,17 @@
           <label class="audio-volume-label" for="soundVolume">VOLUME <strong id="soundVolumeValue">70%</strong></label>
           <input id="soundVolume" type="range" min="0" max="100" step="1" value="70" aria-label="Sound volume">
         </section>
+        <section class="audio-settings combat-settings" aria-labelledby="combatSettingsHeading">
+          <div class="update-title-row"><div><span class="setting-title">GAMEPLAY</span><h2 id="combatSettingsHeading">Combat</h2></div></div>
+          <label class="audio-volume-label" for="reloadSpeed">RELOAD SPEED <strong id="reloadSpeedValue">1.0×</strong></label>
+          <input id="reloadSpeed" type="range" min="0.5" max="2" step="0.1" value="1" aria-label="Bullet reload speed">
+          <div class="range-ends"><span>0.5×</span><span>2.0×</span></div>
+          <div class="settings-switch-row">
+            <div><strong>SHOT COOLDOWN</strong><span>Delay between shots</span></div>
+            <button id="shotCooldownToggle" class="settings-switch" type="button" role="switch" aria-checked="true" aria-label="Shot cooldown"><span></span></button>
+          </div>
+          <p class="combat-settings-note">Rapid Fire doubles shot and reload speed.</p>
+        </section>
         <footer class="settings-credit">Made by <strong>@bununya</strong> on Discord and GitHub</footer>
       </section>
     </main>

@@ -40,6 +40,8 @@ objectiveTeamSize = Number(storedPreferences.objectiveTeamSize) === 1 ? 1 : 2;
 ctfTeamSize = [1, 2, 3, 4].includes(Number(storedPreferences.ctfTeamSize)) ? Number(storedPreferences.ctfTeamSize) : 1;
 objectiveMatchDuration = Math.max(30, Math.min(300, Number(storedPreferences.objectiveDuration) || 180));
 soulTeamSize = Number(storedPreferences.soulTeamSize) === 2 ? 2 : 0;
+let bulletReloadSpeed = Math.max(.5, Math.min(2, Number(storedPreferences.bulletReloadSpeed) || 1));
+let shotCooldownEnabled = storedPreferences.shotCooldownEnabled !== false;
 if (Array.isArray(storedPreferences.colors)) storedPreferences.colors.slice(0, 3).forEach((value, index) => {
   selectedTankColors[index] = Math.max(0, Math.min(PALETTES.length - 1, Number(value) || 0));
 });
@@ -66,7 +68,7 @@ function savePreferences() {
       mode: selectedTanksMode, players: selectedTanksPlayerCount, bots: selectedBotCount,
       battleTeamSize, battleRounds: battleRoundsToWin,
       objectiveTeamSize, ctfTeamSize, objectiveDuration: objectiveMatchDuration, soulTeamSize, colors: selectedTankColors,
-      controls: selectedControlIds,
+      controls: selectedControlIds, bulletReloadSpeed, shotCooldownEnabled,
       soundVolume: soundManager.volume, soundMuted: soundManager.muted
     }));
   } catch { /* Keep settings usable when local storage is disabled. */ }
@@ -426,6 +428,7 @@ function startCurrent() {
     selectedControlIds, selectedBotCount, selectedTankColors,
     { mode: selectedTanksMode, teamSize, teamCount: currentTeamCount(), matchDurationSeconds: objectiveMatchDuration,
       targetWins: battleRoundsToWin,
+      bulletReloadSpeed, shotCooldownEnabled,
       playSound: (kind) => soundManager.play(kind),
       onPauseState: (paused) => {
         $('otherPause').textContent = paused ? 'RESUME' : 'PAUSE';
@@ -516,6 +519,15 @@ $('soundVolume').addEventListener('input', (event) => {
   $('soundVolumeValue').textContent = `${Math.round(volume * 100)}%`;
   updateSoundButtons();
 });
+$('reloadSpeed').addEventListener('input', (event) => {
+  bulletReloadSpeed = Math.max(.5, Math.min(2, Number(event.currentTarget.value) || 1));
+  $('reloadSpeedValue').textContent = `${bulletReloadSpeed.toFixed(1)}×`;
+});
+$('shotCooldownToggle').addEventListener('click', (event) => {
+  shotCooldownEnabled = !shotCooldownEnabled;
+  const toggle = event.currentTarget;
+  toggle.setAttribute('aria-checked', String(shotCooldownEnabled));
+});
 document.addEventListener('input', savePreferences);
 document.addEventListener('change', savePreferences);
 document.addEventListener('click', savePreferences);
@@ -593,6 +605,9 @@ $('battleRoundsToWin').value = String(battleRoundsToWin);
 $('objectiveMatchDuration').value = String(objectiveMatchDuration);
 $('soundVolume').value = String(Math.round(soundManager.volume * 100));
 $('soundVolumeValue').textContent = `${Math.round(soundManager.volume * 100)}%`;
+$('reloadSpeed').value = String(bulletReloadSpeed);
+$('reloadSpeedValue').textContent = `${bulletReloadSpeed.toFixed(1)}×`;
+$('shotCooldownToggle').setAttribute('aria-checked', String(shotCooldownEnabled));
 Array.from($('tanksSettings').querySelectorAll('[data-player-control]')).forEach((select, index) => {
   select.value = selectedControlIds[index];
 });

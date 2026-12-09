@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.8
+
+- Added a persistent reload-speed setting and a switch for the cooldown between shots.
+- Rapid Fire now doubles both firing speed and reload speed while active.
+
 ## 2.1.7
 
 - Added more walls to Flag Capture while keeping its routes connected and the center open.
