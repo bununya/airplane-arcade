@@ -77,6 +77,7 @@ app.whenReady().then(async () => {
     height: 900,
     webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false }
   });
+  windowRef.webContents.setBackgroundThrottling(false);
   windowRef.webContents.on('render-process-gone', (_event, details) => failures.push(`Renderer exited: ${details.reason}`));
   windowRef.webContents.on('console-message', (...args) => {
     const details = args[1];
@@ -91,6 +92,8 @@ app.whenReady().then(async () => {
   try {
     await windowRef.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
     await waitFor('Boolean(window.tanksCollection)');
+    windowRef.show();
+    windowRef.focus();
     await evaluate(`
       localStorage.clear();
       localStorage.setItem('tanks.setup.preferences.v1', JSON.stringify({ bulletReloadSeconds: 3 }));
@@ -167,6 +170,9 @@ app.whenReady().then(async () => {
     while (Date.now() < ctfUntil && ctfScore.every(score => score === '0')) {
       await pause(1000);
       ctfScore = await evaluate("Array.from(document.querySelectorAll('.tanks-player-score')).map(node => node.textContent)");
+      if (process.env.TANKS_CTF_DEBUG === '1') {
+        console.log(`Flag Capture state: ${JSON.stringify(await evaluate('window.tanksCollection.getRuntimeSnapshot()'))}`);
+      }
       assert.equal(await evaluate("(window.__soakErrors || []).length"), 0, 'Flag Capture AI runs without renderer exceptions');
     }
     const ctfSnapshot = await evaluate('window.tanksCollection.getRuntimeSnapshot()');
