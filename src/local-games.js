@@ -690,7 +690,10 @@ $('updateAction').addEventListener('click', () => {
 });
 window.tanks?.onUpdateState?.(renderUpdateState);
 window.tanks?.getUpdateState?.().then(renderUpdateState);
-window.tanksCollection = { startCurrent, returnToSetup, getSelectedGame: () => selectedTanksMode };
+window.tanksCollection = {
+  startCurrent, returnToSetup, getSelectedGame: () => selectedTanksMode,
+  getRuntimeSnapshot: () => activeGame?.getRuntimeSnapshot?.() || null
+};
 
 $('battleRoundsToWin').value = String(battleRoundsToWin);
 $('objectiveMatchDuration').value = String(objectiveMatchDuration);

@@ -169,8 +169,9 @@ app.whenReady().then(async () => {
       ctfScore = await evaluate("Array.from(document.querySelectorAll('.tanks-player-score')).map(node => node.textContent)");
       assert.equal(await evaluate("(window.__soakErrors || []).length"), 0, 'Flag Capture AI runs without renderer exceptions');
     }
+    const ctfSnapshot = await evaluate('window.tanksCollection.getRuntimeSnapshot()');
     assert.ok(ctfScore.some(score => Number(score) > 0),
-      `Flag Capture bots failed to complete a capture during the ${Number(process.env.TANKS_CTF_SOAK_SECONDS) || 40}s solo soak (scores: ${ctfScore.join(', ')})`);
+      `Flag Capture bots failed to complete a capture during the ${Number(process.env.TANKS_CTF_SOAK_SECONDS) || 40}s solo soak (scores: ${ctfScore.join(', ')}; state: ${JSON.stringify(ctfSnapshot)})`);
     await evaluate("document.getElementById('otherBack').click()");
     await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
 

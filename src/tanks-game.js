@@ -5326,6 +5326,20 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     restart: restartMatch,
     togglePause,
     isPaused: () => isGamePaused,
+    getRuntimeSnapshot: () => ({
+      mode: gameOptions.mode,
+      scores: [...scores],
+      roundCountdown,
+      tanks: tanks.map((tank) => ({
+        player: tank.player, teamIndex: tank.teamIndex, isBot: tank.isBot,
+        x: Math.round(tank.x), y: Math.round(tank.y), angle: Number(tank.angle.toFixed(2)),
+        exploding: Boolean(tank.exploding), carryingFlag: Boolean(tank.carryingFlag),
+        targetKind: tank.bot?.targetKind || null, targetPoint: tank.bot?.targetPoint || null,
+        targetPlayer: tank.bot?.targetPlayer ?? null
+      })),
+      flags: ctfFlags.map((flag) => ({ teamIndex: flag.teamIndex, carrier: flag.carrier,
+        x: Math.round(flag.x), y: Math.round(flag.y), homeX: Math.round(flag.homeX), homeY: Math.round(flag.homeY) }))
+    }),
     destroy() {
       destroyed = true;
       cancelAnimationFrame(frameId);
