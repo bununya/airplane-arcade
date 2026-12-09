@@ -40,7 +40,7 @@ npm start
 
 ## Build and publish a Windows release
 
-The GitHub Actions workflow builds a Windows x64 installer and publishes it to Releases when a `v*` version tag is pushed.
+The GitHub Actions workflow builds a Windows x64 installer and publishes it to Releases when a `v*` version tag is pushed. It checks the installer and updater files are present before reporting success.
 
 ```sh
 npm version <new-version> --no-git-tag-version

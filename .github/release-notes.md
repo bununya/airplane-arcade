@@ -1,4 +1,6 @@
-Tanks 2.2.1 improves Payload's look and team control, strengthens Flag Capture bots, and moves timed-mode clocks beneath the game title.
+Tanks 2.2.2 improves release reliability. Windows gameplay checks keep the game visible so bot and timing tests run at real speed, and the release workflow verifies that the installer and auto-update files were uploaded.
+
+This release includes all Tanks 2.2.1 gameplay and settings updates:
 
 - Payload now uses the standard gray Tanks arena, a curved switchback route, and a moving crown inside the control ring. A 3–1 majority moves it for the larger team; ties and empty rings stop it.
 - Flag Capture Solo now works with one local player and one bot. Teams can be filled from up to three local players and bots, and defenders patrol based on their team's position.

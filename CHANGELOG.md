@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.2
+
+- Made the Windows gameplay soak run its game window in the foreground so frame throttling cannot make bot tests report false failures.
+- Added a solo Flag Capture soak assertion that confirms a bot can complete a capture on Windows before release.
+- Added a release check that verifies the installer, blockmap, and auto-update manifest are all present before a build is marked successful.
+
 ## 2.2.1
 
 - Reworked Payload to use Tanks' alternating gray tiles and standard wall style instead of a separate mine-themed arena.
