@@ -1,7 +1,5 @@
-Tanks 2.2.7 includes small performance, accessibility, and bot improvements.
+Tanks 2.2.8 fixes the sound control display when restoring audio from zero volume.
 
-- Live arena clicks no longer trigger unnecessary setup-preference writes.
-- In-game pause and mute shortcuts are identified for assistive technology.
-- Bots aim a little more reliably in Flag Capture, Payload, and Soul Hunter; Battle aim is unchanged.
+- M restores the volume slider display when sound is turned back on from zero volume.
 
 The Windows x64 installer checks for updates automatically. View download progress in Settings and restart when ready to install.

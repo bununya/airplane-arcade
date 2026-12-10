@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.8
+
+- Kept the volume slider in sync when M restores sound from a saved zero-volume setting.
+
 ## 2.2.7
 
 - Avoided saving setup preferences on clicks in the live arena, keeping mouse-fire gameplay free of unrelated local-storage writes.

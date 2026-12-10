@@ -119,7 +119,11 @@ function updateSoundButtons() {
 
 function toggleSound() {
   const muted = soundManager.muted || soundManager.volume === 0;
-  if (muted && soundManager.volume === 0) soundManager.setVolume(.45);
+  if (muted && soundManager.volume === 0) {
+    soundManager.setVolume(.45);
+    $('soundVolume').value = '45';
+    $('soundVolumeValue').textContent = '45%';
+  }
   soundManager.setMuted(!muted);
   updateSoundButtons();
   savePreferences();

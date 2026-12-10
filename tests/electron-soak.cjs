@@ -57,9 +57,12 @@ async function startMode(mode) {
       'Payload progress starts at the midpoint');
   }
   await pause(3200);
+  await evaluate("document.getElementById('soundVolume').value = '0'; document.getElementById('soundVolume').dispatchEvent(new Event('input', { bubbles: true }))");
   const soundBeforeShortcut = await evaluate("document.getElementById('otherMute').getAttribute('aria-pressed')");
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))");
   await waitFor(`document.getElementById('otherMute').getAttribute('aria-pressed') !== ${JSON.stringify(soundBeforeShortcut)}`);
+  assert.equal(await evaluate("document.getElementById('soundVolume').value"), '45',
+    `${mode}: restoring sound also restores a visible volume level`);
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))");
   await waitFor(`document.getElementById('otherMute').getAttribute('aria-pressed') === ${JSON.stringify(soundBeforeShortcut)}`);
   const pausedLabel = await evaluate("document.getElementById('otherPause').textContent");
