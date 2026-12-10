@@ -26,6 +26,7 @@ Choose unique controls in setup:
 - **WASD + Q:** W/S drive, A/D turn, Q fires. Left Shift, R, and Alt also fire.
 - **Arrows + Space:** Arrow keys drive and turn; Space fires.
 - **Mouse + Click:** Tank steers toward the pointer; click fires.
+- **In a match:** Press **P** or **Escape** to pause or resume, and **M** to mute or restore sound. If volume was set to zero, restoring sound sets it to 45%.
 
 ## Run from source
 
