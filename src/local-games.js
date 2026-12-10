@@ -105,11 +105,13 @@ function updateSoundButtons() {
   const muted = soundManager.muted || soundManager.volume === 0;
   [$('soundSetup'), $('otherMute')].forEach((button) => {
     if (!button) return;
+    const shortcut = button.id === 'otherMute' ? ' (M)' : '';
     button.textContent = muted ? '♪' : '♫';
     button.classList.toggle('muted', muted);
     button.setAttribute('aria-pressed', String(muted));
-    button.setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute sound');
-    button.title = muted ? 'Turn sound on (M)' : 'Mute sound (M)';
+    button.setAttribute('aria-label', `${muted ? 'Turn sound on' : 'Mute sound'}${shortcut}`);
+    button.title = `${muted ? 'Turn sound on' : 'Mute sound'}${shortcut}`;
+    if (button.id === 'otherMute') button.setAttribute('aria-keyshortcuts', 'M');
   });
   $('soundSettingsToggle').textContent = muted ? 'SOUND OFF' : 'SOUND ON';
   $('soundSettingsToggle').setAttribute('aria-pressed', String(muted));
@@ -654,7 +656,10 @@ $('resetGameplaySettings').addEventListener('click', () => {
 });
 document.addEventListener('input', savePreferences);
 document.addEventListener('change', savePreferences);
-document.addEventListener('click', savePreferences);
+document.addEventListener('click', (event) => {
+  if (event.target instanceof Element
+    && event.target.closest('#setupScreen button, #settingsScreen button')) savePreferences();
+});
 
 function showSetupSettings(show) {
   $('setupScreen').classList.toggle('settings-open', show);

@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{[^}]+\};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -386,6 +386,11 @@ test('bots use the fixed hard-mode reaction, aim, and firing settings', () => {
   assert.ok(engine.BOT_TUNING.aimMin >= .23);
   assert.equal(engine.BOT_TUNING.fireChance, .97);
   assert.equal(engine.BOT_TUNING.sprayChance, .3);
+});
+
+test('objective-mode bots use slightly tighter aim without changing Battle aim', () => {
+  assert.equal(engine.objectiveBotAimScale('battle'), 1);
+  for (const mode of ['ctf', 'payload', 'soul']) assert.equal(engine.objectiveBotAimScale(mode), .9);
 });
 
 test('bots prefer useful powerups and deprioritize duplicates and rapid fire', () => {

@@ -29,6 +29,14 @@ async function startMode(mode) {
   await evaluate(`document.querySelector('[data-game="${mode}"]').click()`);
   await evaluate(`document.getElementById('startButton').click()`);
   await waitFor("document.querySelector('.tanks-canvas') && !document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+  assert.ok(await evaluate("document.querySelector('.tanks-canvas').getAttribute('aria-label').includes('Press P')"),
+    `${mode}: accessible canvas hint mentions the pause shortcut`);
+  assert.equal(await evaluate("document.getElementById('otherMute').getAttribute('aria-keyshortcuts')"), 'M',
+    `${mode}: mute button exposes its keyboard shortcut`);
+  await evaluate("localStorage.removeItem('tanks.setup.preferences.v1')");
+  await evaluate("document.querySelector('.tanks-canvas').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+  assert.equal(await evaluate("localStorage.getItem('tanks.setup.preferences.v1')"), null,
+    `${mode}: gameplay clicks do not write setup preferences`);
   const shouldShowTimer = ['hill', 'ctf', 'soul'].includes(mode);
   assert.equal(await evaluate("document.getElementById('otherGameClock').hidden"), !shouldShowTimer,
     `${mode}: timer is shown below the game name only when the mode has a time limit`);

@@ -62,6 +62,10 @@ export function ctfBotShouldPrioritizeObjective(teamSize, carryingFlag, ownFlagH
   return Number(teamSize) === 1 && !carryingFlag && ownFlagHome;
 }
 
+function objectiveBotAimScale(mode) {
+  return ['ctf', 'payload', 'soul'].includes(mode) ? .9 : 1;
+}
+
 function awardTeamPoints(scores, matchStats, teamIndex, points, playerIndex = null) {
   if (!Number.isInteger(teamIndex) || teamIndex < 0 || teamIndex >= scores.length || !Number.isFinite(points)) return false;
   scores[teamIndex] += points;
@@ -2578,7 +2582,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   root.dataset.botCount = String(botCount);
   root.innerHTML = [
     '<div class="tanks-stage">',
-    '<canvas class="tanks-canvas" width="1200" height="600" role="application" aria-roledescription="tank game" aria-label="Tanks match. Use the selected controls to move and shoot. Press Escape to pause."></canvas>',
+    '<canvas class="tanks-canvas" width="1200" height="600" role="application" aria-roledescription="tank game" aria-label="Tanks match. Use the selected controls to move and shoot. Press P or Escape to pause."></canvas>',
     '<div class="tanks-round-message" role="status" aria-live="polite"></div>',
     '<div class="tanks-pause-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="tanksPauseTitle" aria-describedby="tanksPauseMessage"><div class="tanks-pause-card"><span class="tanks-pause-kicker">MATCH PAUSED</span><strong id="tanksPauseTitle">Paused</strong><p id="tanksPauseMessage" class="tanks-pause-message"></p><div class="tanks-pause-actions"><button class="tanks-pause-continue" type="button">CONTINUE</button><button class="tanks-pause-menu" type="button">BACK TO HOME</button></div></div></div>',
     '<div class="tanks-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="tanksResultTitle"><div class="tanks-overlay-card">',
@@ -4766,8 +4770,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
           firingAngle = brain.sprayShotsLeft > 0 && !tank.power ? sprayAimAngle : aimAngle;
         }
         const aimError = Math.atan2(Math.sin(firingAngle - tank.angle), Math.cos(firingAngle - tank.angle));
-        const tolerance = brain.sprayShotsLeft > 0 && !tank.power ? randomBetween(botTuning.aimMin * .75, botTuning.aimMax * .75)
+        const baseTolerance = brain.sprayShotsLeft > 0 && !tank.power ? randomBetween(botTuning.aimMin * .75, botTuning.aimMax * .75)
           : randomBetween(botTuning.aimMin, botTuning.aimMax);
+        const tolerance = baseTolerance * objectiveBotAimScale(gameOptions.mode);
         if (Math.abs(aimError) < tolerance && Math.random() < botTuning.fireChance) shoot = true;
       } else if (!dodging && soccerBallAhead) {
         const ballAngle = Math.atan2(soccerBall.y - tank.y, soccerBall.x - tank.x);

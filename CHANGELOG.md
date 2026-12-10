@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.7
+
+- Avoided saving setup preferences on clicks in the live arena, keeping mouse-fire gameplay free of unrelated local-storage writes.
+- Added screen-reader shortcut metadata for in-game pause and mute controls, and clarified the pause hint on the game canvas.
+- Tightened bot firing tolerance slightly in Flag Capture, Payload, and Soul Hunter while leaving Battle unchanged.
+
 ## 2.2.6
 
 - Added P to pause or resume a match and M to mute or restore sound.
