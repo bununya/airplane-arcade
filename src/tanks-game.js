@@ -2174,8 +2174,11 @@ function makeBullet(tank, player, angle, simTime, options = {}) {
     weapon: options.weapon || options.type || 'normal',
     trail: options.type === 'laser' ? [] : null,
     hitPlayers: options.type === 'laser' ? [] : null,
+    hitRockets: options.type === 'laser' ? [] : null,
     targetPlayer: options.targetPlayer ?? null,
     rocketSide: options.rocketSide ?? 1,
+    damageHits: type === 'rocket' ? 0 : null,
+    smokeTimer: 0,
     color: options.color || null,
     rangeRemaining: options.rangeRemaining ?? null,
     rangeExpired: false,
@@ -4784,7 +4787,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function detonateRocket(bullet) {
-    addExplosion(bullet.x, bullet.y);
+    addExplosion(bullet.x, bullet.y, bullet.color || '#e08d42');
     const victim = tanks
       .map((tank, index) => ({ tank, index, distance: Math.hypot(tank.x - bullet.x, tank.y - bullet.y) }))
       .filter(({ tank, index, distance }) => index !== bullet.owner && index !== bullet.originalOwner && !tank.exploding
@@ -4796,6 +4799,81 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       return null;
     }
     return victim ? { victim: victim.index, owner: bullet.owner, weapon: 'rocket' } : null;
+  }
+
+  function emitRocketSmoke(rocket, burst = false, x = rocket.x, y = rocket.y) {
+    const angle = Math.atan2(rocket.vy, rocket.vx);
+    const tailX = x - Math.cos(angle) * 9;
+    const tailY = y - Math.sin(angle) * 9;
+    const count = burst ? 5 : 1;
+    const smokeColors = ['#55595d', '#74787c', '#929699'];
+    for (let index = 0; index < count; index += 1) {
+      particles.push({
+        x: tailX + randomBetween(-2.5, 2.5), y: tailY + randomBetween(-2.5, 2.5),
+        vx: -Math.cos(angle) * randomBetween(7, 25) + randomBetween(-7, 7),
+        vy: -Math.sin(angle) * randomBetween(7, 25) + randomBetween(-7, 7) - 10,
+        life: randomBetween(.38, .68), maxLife: .68, size: randomBetween(3, 6.5),
+        alpha: randomBetween(.48, .7), color: smokeColors[Math.floor(Math.random() * smokeColors.length)]
+      });
+    }
+  }
+
+  function damageRocket(rocket, x, y) {
+    if (rocket.dead) return null;
+    rocket.damageHits = (rocket.damageHits || 0) + 1;
+    if (rocket.damageHits < 2) {
+      rocket.smokeTimer = .04;
+      emitRocketSmoke(rocket, true, x, y);
+      return null;
+    }
+    rocket.x = x;
+    rocket.y = y;
+    rocket.dead = true;
+    return detonateRocket(rocket);
+  }
+
+  function rocketCanBeHitBy(rocket, projectile) {
+    const rocketOwners = [rocket.originalOwner, rocket.owner].filter(Number.isInteger);
+    const shotOwners = [projectile.originalOwner, projectile.owner].filter(Number.isInteger);
+    if (shotOwners.some((owner) => rocketOwners.includes(owner))) return false;
+    const rocketTeams = rocketOwners.map((owner) => tanks[owner]?.teamId)
+      .filter((teamId) => teamId !== null && teamId !== undefined);
+    return !shotOwners.some((owner) => {
+      const teamId = tanks[owner]?.teamId;
+      return teamId !== null && teamId !== undefined && rocketTeams.includes(teamId);
+    });
+  }
+
+  function findRocketHit(projectile, dx, dy, elapsed, frameDt, stepTime, rockets) {
+    let best = null;
+    const startFraction = frameDt > 0 ? Math.max(0, Math.min(1, elapsed / frameDt)) : 0;
+    const endFraction = frameDt > 0 ? Math.max(startFraction, Math.min(1, (elapsed + stepTime) / frameDt)) : 1;
+    const positionAt = (rocket, fraction) => {
+      const startX = rocket.frameStartX ?? rocket.x;
+      const startY = rocket.frameStartY ?? rocket.y;
+      if (Number.isFinite(rocket.frameEndX) && Number.isFinite(rocket.frameEndY)) {
+        return { x: startX + (rocket.frameEndX - startX) * fraction,
+          y: startY + (rocket.frameEndY - startY) * fraction };
+      }
+      const moveTime = frameDt * fraction;
+      return { x: startX + (rocket.frameVx ?? rocket.vx) * moveTime,
+        y: startY + (rocket.frameVy ?? rocket.vy) * moveTime };
+    };
+    for (const rocket of rockets) {
+      if (rocket === projectile || rocket.dead || !rocketCanBeHitBy(rocket, projectile)
+        || projectile.hitRockets?.includes(rocket)) continue;
+      const start = positionAt(rocket, startFraction);
+      const end = positionAt(rocket, endFraction);
+      const time = segmentCircleHit(projectile.x - start.x, projectile.y - start.y,
+        dx - (end.x - start.x), dy - (end.y - start.y), 0, 0,
+        (projectile.radius || BULLET_RADIUS) + (rocket.radius || 7));
+      if (time !== null && (!best || time < best.time)) {
+        best = { rocket, time,
+          x: start.x + (end.x - start.x) * time,
+          y: start.y + (end.y - start.y) * time };
+      }
+    }
+    return best;
   }
 
   function hitTank(bullet, dx, dy, elapsed, frameDt, stepTime) {
@@ -4853,7 +4931,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     bullet.trail = bullet.trail.filter((segment) => bullet.age - segment.age < .12);
   }
 
-  function updateBullet(bullet, dt) {
+  function updateBullet(bullet, dt, rockets = []) {
+    if (bullet.dead) return null;
     if (bullet.rangeExpired) {
       bullet.age += dt;
       bullet.trail = bullet.trail.filter((segment) => bullet.age - segment.age < .12);
@@ -4864,6 +4943,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (bullet.age >= bullet.lifetime) {
       bullet.dead = true;
       return null;
+    }
+    if (bullet.type === 'rocket' && bullet.damageHits > 0) {
+      bullet.smokeTimer -= dt;
+      if (bullet.smokeTimer <= 0) {
+        bullet.smokeTimer = .065;
+        emitRocketSmoke(bullet);
+      }
     }
     if (bullet.type === 'rocket' && bullet.targetPlayer !== null) {
       let target = tanks[bullet.targetPlayer];
@@ -4906,12 +4992,14 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       const dy = bullet.vy * stepTime;
       const wall = findWallHit(bullet, dx, dy, maze);
       const target = hitTank(bullet, dx, dy, dt - remaining, dt, stepTime);
+      const rocketHit = findRocketHit(bullet, dx, dy, dt - remaining, dt, stepTime, rockets);
       const ballTime = soccerMode && soccerBall
         ? segmentCircleHit(bullet.x, bullet.y, dx, dy, soccerBall.x, soccerBall.y,
           soccerBall.radius + (bullet.radius || BULLET_RADIUS))
         : null;
       if (ballTime !== null && (!wall || ballTime < wall.time - 1e-7)
-        && (!target || ballTime < target.time - 1e-7)) {
+        && (!target || ballTime < target.time - 1e-7)
+        && (!rocketHit || ballTime < rocketHit.time - 1e-7)) {
         const impact = Math.max(38, Math.min(88, Math.hypot(bullet.vx, bullet.vy) * .31));
         const bulletAngle = Math.atan2(bullet.vy, bullet.vx);
         const impactX = Math.max(-360, Math.min(360, soccerBall.vx + Math.cos(bulletAngle) * impact));
@@ -4924,6 +5012,38 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         soccerBall.lastToucher = bullet.owner;
         bullet.dead = true;
         return null;
+      }
+      if (rocketHit && (!wall || rocketHit.time < wall.time - 1e-7)
+        && (!target || rocketHit.time < target.time - 1e-7)
+        && (ballTime === null || rocketHit.time < ballTime - 1e-7)) {
+        const impactX = bullet.x + dx * rocketHit.time;
+        const impactY = bullet.y + dy * rocketHit.time;
+        const traveled = Math.hypot(dx * rocketHit.time, dy * rocketHit.time);
+        bullet.x = impactX;
+        bullet.y = impactY;
+        if (bullet.rangeRemaining !== null) bullet.rangeRemaining = Math.max(0, bullet.rangeRemaining - traveled);
+        const explosionHit = damageRocket(rocketHit.rocket, rocketHit.x, rocketHit.y);
+        if (bullet.type === 'laser') {
+          bullet.hitRockets ||= [];
+          bullet.hitRockets.push(rocketHit.rocket);
+          if (explosionHit) laserHits.push(explosionHit);
+          if (bullet.rangeRemaining <= .01) {
+            bullet.rangeExpired = true;
+            bullet.vx = 0;
+            bullet.vy = 0;
+            break;
+          }
+          contacts += 1;
+          remaining = Math.max(.001, remaining - stepTime * rocketHit.time);
+          continue;
+        }
+        bullet.dead = true;
+        if (bullet.type === 'rocket') {
+          const ownExplosionHit = detonateRocket(bullet);
+          return [explosionHit, ownExplosionHit].filter((hit, index, hits) => hit
+            && hits.findIndex((candidate) => candidate?.victim === hit.victim) === index);
+        }
+        return explosionHit;
       }
       if (target && (!wall || target.time < wall.time - 1e-7)) {
         const victim = tanks[target.index];
@@ -5130,7 +5250,18 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     }
     collectPowerups();
     for (const bullet of bullets) {
-      const hit = updateBullet(bullet, dt);
+      bullet.frameStartX = bullet.x;
+      bullet.frameStartY = bullet.y;
+      bullet.frameVx = bullet.vx;
+      bullet.frameVy = bullet.vy;
+      delete bullet.frameEndX;
+      delete bullet.frameEndY;
+    }
+    const rockets = bullets.filter((bullet) => bullet.type === 'rocket' && !bullet.dead);
+    for (const bullet of bullets) {
+      const hit = updateBullet(bullet, dt, rockets);
+      bullet.frameEndX = bullet.x;
+      bullet.frameEndY = bullet.y;
       if (hit) {
         for (const result of Array.isArray(hit) ? hit : [hit]) {
           eliminateTank(result.victim, result);

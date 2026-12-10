@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.9
+
+- Made rockets take two enemy projectile hits to destroy: the first hit adds a smoke trail, and the second explodes the rocket.
+- Prevented a rocket's shooter and teammates from damaging it with their own projectiles.
+
 ## 2.2.8
 
 - Kept the volume slider in sync when M restores sound from a saved zero-volume setting.
