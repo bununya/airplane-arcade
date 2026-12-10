@@ -202,8 +202,8 @@ test('bots can calculate a legal ricochet shot when walls block a direct path', 
 
 test('Gladiator hill remains square and is slightly larger', () => {
   const bounds = engine.hillBoundsForCell(100);
-  assert.equal(bounds.halfWidth, 156);
-  assert.equal(bounds.halfHeight, 156);
+  assert.equal(bounds.halfWidth, 187.5);
+  assert.equal(bounds.halfHeight, 187.5);
 });
 
 test('Flag Capture defender patrol pushes forward with its team and falls back under threat', () => {

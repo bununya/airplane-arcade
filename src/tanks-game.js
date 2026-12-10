@@ -121,7 +121,7 @@ function payloadProgressForTeam(distance, midpoint, start, end, teamIndex) {
 }
 
 function hillBoundsForCell(cellSize) {
-  const halfSize = Math.max(0, Number(cellSize) || 0) * 1.56;
+  const halfSize = Math.max(0, Number(cellSize) || 0) * 1.875;
   return { halfWidth: halfSize, halfHeight: halfSize };
 }
 

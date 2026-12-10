@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.5
+
+- Enlarged the square Gladiator capture zone by 20% in each direction.
+
 ## 2.2.4
 
 - Labeled end-card entries as PLAYER or BOT so local players are easy to distinguish from computer opponents.
