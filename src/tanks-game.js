@@ -99,7 +99,8 @@ function payloadCaptureState(teamIndices) {
 }
 
 function payloadSpeedForPlayers(playerCount, speedPercent = 100) {
-  const speedScale = Math.max(.5, Math.min(2, (Number(speedPercent) || 100) / 100));
+  const setting = Number.isFinite(Number(speedPercent)) ? Number(speedPercent) : 100;
+  const speedScale = Math.max(.5, Math.min(1.5, (setting + 50) / 100));
   return PAYLOAD_BASE_SPEED * speedScale * (1 + .25 * Math.max(0, Math.floor(Number(playerCount) || 0)));
 }
 
@@ -1739,9 +1740,10 @@ function collidesWithWall(x, y, radius, maze) {
   return false;
 }
 
-function tankMaxSpeed(tank, maze) {
+function tankMaxSpeed(tank, maze, soulWeightPercent = 5) {
   const movementSpeed = Number.isFinite(tank.movementSpeedMultiplier) ? tank.movementSpeedMultiplier : 1;
-  const soulWeight = Math.pow(.95, Math.max(0, Math.floor(tank.carriedSouls || 0)));
+  const weightPercent = Math.max(0, Math.min(95, Number.isFinite(Number(soulWeightPercent)) ? Number(soulWeightPercent) : 5));
+  const soulWeight = Math.pow(1 - weightPercent / 100, Math.max(0, Math.floor(tank.carriedSouls || 0)));
   const flagWeight = tank.carryingFlag
     ? Number.isFinite(tank.flagSpeedMultiplier) ? tank.flagSpeedMultiplier : .85 : 1;
   return TINY_MAP_MOVE_SPEED * movementSpeed * (tank.speedScale || 1) * (maze.movementScale || 1) * soulWeight * flagWeight;
@@ -1752,6 +1754,10 @@ function resultEntriesForMatch(tanks, survivalMode) {
     .filter(({ tank }) => !survivalMode || !tank.isBot);
 }
 
+function resultDisplayName(tank, index, humanPlayerCount) {
+  return tank.isBot ? `BOT ${index - humanPlayerCount + 1}` : `PLAYER ${index + 1}`;
+}
+
 function bulletSpeedFor(tank, baseSpeed, type = 'normal') {
   if (!tank.speedBoost || type === 'rocket' || type === 'laser') return baseSpeed;
   const boostedTankSpeed = TINY_MAP_MOVE_SPEED * (tank.speedScale || 1) * (tank.movementScale || 1)
@@ -1759,13 +1765,13 @@ function bulletSpeedFor(tank, baseSpeed, type = 'normal') {
   return Math.max(baseSpeed, boostedTankSpeed * 1.06);
 }
 
-function moveTank(tank, dt, keys, profile, maze, mouseTarget, botInput = null) {
+function moveTank(tank, dt, keys, profile, maze, mouseTarget, botInput = null, soulWeightPercent = 5) {
   let headingError = 0;
   const speedScale = tank.speedScale || 1;
   const configuredSpeed = tank.movementSpeedMultiplier || 1;
   const mapScale = maze.movementScale || 1;
   const acceleration = TINY_MAP_ACCELERATION * speedScale * configuredSpeed * mapScale;
-  const maxSpeed = tankMaxSpeed(tank, maze);
+  const maxSpeed = tankMaxSpeed(tank, maze, soulWeightPercent);
   if (profile?.mouse) {
     const dx = mouseTarget.x - tank.x;
     const dy = mouseTarget.y - tank.y;
@@ -2271,7 +2277,7 @@ function fire(tank, player, bullets, simTime, tanks, maze, settings = {}) {
     const aimPoint = target ? rocketAimPoint(target, rocketSide) : null;
     const angle = aimPoint ? rocketHeading(tank.x, tank.y, aimPoint, maze) : tank.angle;
     bullets.push(makeBullet(tank, player, angle, simTime, {
-      type: 'rocket', radius: 7, speed: tankMaxSpeed(tank, maze), lifetime: 6,
+      type: 'rocket', radius: 7, speed: tankMaxSpeed(tank, maze, settings.soulWeightPercent), lifetime: 6,
       fadeDuration: .25, color: projectileColorFor(tank, settings.tankColoredBullets, PALETTES[tank.paletteIndex].base), weapon: 'rocket',
       targetPlayer, rocketSide
     }));
@@ -2420,6 +2426,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const tankSpeedMultiplier = Math.max(.5, Math.min(1.5, (Number(gameOptions.tankSpeedPercent) || 100) / 100));
   const flagCarrierSpeedMultiplier = Math.max(.5, Math.min(1, (Number(gameOptions.flagCarrierSpeedPercent) || 85) / 100));
   const configuredSpeedBoost = speedBoostScale(gameOptions.speedBoostPercent);
+  const requestedSoulWeight = Number(gameOptions.soulWeightPercent);
+  const soulWeightPercent = Number.isFinite(requestedSoulWeight)
+    ? Math.max(0, Math.min(95, requestedSoulWeight)) : 5;
   const applyMovementSettings = (tank) => {
     tank.movementSpeedMultiplier = tankSpeedMultiplier;
     tank.flagSpeedMultiplier = flagCarrierSpeedMultiplier;
@@ -2669,7 +2678,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const resultPortraits = [];
     resultStats.innerHTML = `<div class="tanks-stats-heading">FINAL LINEUP</div><div class="tanks-final-grid ${entries.length > 8 ? 'is-crowded' : ''}">${entries.map(({ tank, index }, place) => {
       const palette = PALETTES[tank.paletteIndex] || PALETTES[0];
-      const label = tank.isBot ? `BOT ${index - humanPlayerCount + 1}` : `P${index + 1}`;
+      const label = resultDisplayName(tank, index, humanPlayerCount);
       const stats = matchStats[index] || { points: 0, kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0, payloadSeconds: 0 };
       const personalScore = playerResultCardScore(stats, gameOptions.mode);
       const scoreValue = personalScore.value;
@@ -2917,9 +2926,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
           for (const { tank, index } of controlling) {
             matchStats[index].points += 5;
             particles.push({ x: tank.x, y: tank.y - tank.radius - 10,
-              vx: randomBetween(-3, 3), vy: -20, life: .9, maxLife: .9,
-              color: PALETTES[tank.paletteIndex]?.light || '#f5d35d', size: 13,
-              shape: 'text', text: '+5', alpha: .82 });
+              vx: randomBetween(-3, 3), vy: -25, life: 1.12, maxLife: 1.12,
+              color: PALETTES[tank.paletteIndex]?.light || '#f5d35d', size: 14,
+              shape: 'text', text: '+5', alpha: .9 });
           }
         }
       } else hillScoreClock = 0;
@@ -4233,6 +4242,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       let priorityEnemy = null;
       let carryingTeamFlag = false;
       let ctfOwnFlag = null;
+      let ctfEnemyFlag = null;
       let ctfGuardPoint = null;
       let ctfFlagDefender = false;
       let ctfAttackRallyPoint = null;
@@ -4243,7 +4253,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
           .sort((a, b) => a.player - b.player);
         const slot = Math.max(0, teamMembers.indexOf(tank));
         const angle = slot / Math.max(1, teamSize) * TAU - Math.PI / 2;
-        const approach = maze.cell * .42;
+        const approach = maze.cell * .28;
         payloadEscortPoint = {
           x: payloadCart.x + Math.cos(angle) * approach,
           y: payloadCart.y + Math.sin(angle) * approach
@@ -4254,9 +4264,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         const ownFlag = ctfFlags.find((flag) => flag.teamIndex === tank.teamIndex);
         const enemyFlag = ctfFlags.find((flag) => flag.teamIndex !== tank.teamIndex);
         ctfOwnFlag = ownFlag;
+        ctfEnemyFlag = enemyFlag;
         const activeTeam = tanks.filter((member) => !member.exploding && member.teamIndex === tank.teamIndex);
         const activeTeamBots = activeTeam.filter((member) => member.isBot);
-        const defenderBot = teamSize > 1 && activeTeam.length > 1 && activeTeamBots.length > 0
+        const defenderBot = teamSize > 1 && activeTeamBots.length > 0
           ? activeTeamBots.reduce((best, member) => !best
             || Math.hypot(member.x - ownFlag.homeX, member.y - ownFlag.homeY)
               < Math.hypot(best.x - ownFlag.homeX, best.y - ownFlag.homeY) ? member : best, null)
@@ -4289,7 +4300,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         if (ownFlag?.carrier === null) {
           const flagThreat = enemies.reduce((best, candidate) => {
             const distance = Math.hypot(candidate.tank.x - ownFlag.homeX, candidate.tank.y - ownFlag.homeY);
-            return distance <= maze.cell * 3.2 && (!best || distance < best.distance)
+            return distance <= maze.cell * 4.4 && (!best || distance < best.distance)
               ? { ...candidate, distance } : best;
           }, null);
           if (flagThreat) priorityEnemy = flagThreat;
@@ -4336,6 +4347,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
           }
         }
       }
+      if (payloadMode && payloadCart) {
+        const cartThreat = enemies.map((candidate) => ({ ...candidate,
+          cartDistance: Math.hypot(candidate.tank.x - payloadCart.x, candidate.tank.y - payloadCart.y)
+        })).filter((candidate) => candidate.cartDistance <= maze.cell * 1.7)
+          .sort((a, b) => a.cartDistance - b.cartDistance || a.distance - b.distance)[0];
+        if (cartThreat) priorityEnemy = cartThreat;
+      }
       const closeEnemy = priorityEnemy || (nearestEnemy && nearestEnemy.distance < maze.cell * 2.1 ? nearestEnemy : null);
       const enemyVisible = closeEnemy && !closeEnemy.tank.exploding && botLineOfSight(tank, closeEnemy.tank);
       const hillBoundsNow = gameOptions.mode === 'hill' ? hillBounds() : null;
@@ -4367,12 +4385,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         brain.targetPoint = ctfGuardPoint;
         brain.targetPowerup = null;
       } else if (gameOptions.mode === 'ctf'
-        && ctfBotShouldPrioritizeObjective(teamSize, carryingTeamFlag, ctfOwnFlag?.carrier === null)) {
+        && ctfBotShouldPrioritizeObjective(teamSize, carryingTeamFlag, ctfOwnFlag?.carrier === null)
+        && (!enemyVisible || closeEnemy.distance > maze.cell * 1.8)) {
         brain.targetKind = 'objective';
         brain.targetPlayer = null;
         brain.targetPoint = objectivePoint;
         brain.targetPowerup = null;
-      } else if (enemyVisible && (!payloadMode || closeEnemy.distance <= maze.cell * 1.3)) {
+      } else if (enemyVisible && (!payloadMode || closeEnemy.distance <= maze.cell * 1.05)) {
         brain.targetKind = 'enemy';
         brain.targetPlayer = closeEnemy.index;
         brain.targetPoint = { x: closeEnemy.tank.x, y: closeEnemy.tank.y };
@@ -4381,6 +4400,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         brain.targetKind = 'objective';
         brain.targetPlayer = null;
         brain.targetPoint = ctfAttackRallyPoint;
+        brain.targetPowerup = null;
+      } else if (gameOptions.mode === 'ctf' && !carryingTeamFlag && !ctfFlagDefender
+        && ctfEnemyFlag?.carrier === null) {
+        brain.targetKind = 'objective';
+        brain.targetPlayer = null;
+        brain.targetPoint = { x: ctfEnemyFlag.homeX, y: ctfEnemyFlag.homeY };
         brain.targetPowerup = null;
       } else if (payloadMode && payloadEscortPoint && (!enemyVisible || closeEnemy.distance > maze.cell * 1.3)) {
         brain.targetKind = 'objective';
@@ -4724,7 +4749,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
           const baseProjectileSpeed = tank.power === 'spread' ? 218 * mapScale
             : tank.power === 'railgun' ? 245 * mapScale
               : BULLET_SPEED * mapScale;
-          const projectileSpeed = tank.power === 'rocket' ? tankMaxSpeed(tank, maze)
+          const projectileSpeed = tank.power === 'rocket' ? tankMaxSpeed(tank, maze, soulWeightPercent)
             : tank.power === 'laser' ? LASER_SPEED
               : bulletSpeedFor(tank, baseProjectileSpeed);
           const leadTime = tank.power === 'rocket' ? .04 : projectileInterceptTime(tank, target, projectileSpeed);
@@ -5078,11 +5103,11 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       tank.cooldown = Math.max(0, tank.cooldown - dt);
       const oldX = tank.x;
       const oldY = tank.y;
-      moveTank(tank, dt, keys, profile, maze, mouseTarget, botInput);
+      moveTank(tank, dt, keys, profile, maze, mouseTarget, botInput, soulWeightPercent);
       spawnTankTrail(tank, dt, Math.hypot(tank.x - oldX, tank.y - oldY));
       if (shoot && tank.cooldown <= 0 && tank.reloadTimer <= 0 && tank.ammo > 0) {
         if (!tank.isBot) playSound('shot');
-        fire(tank, index, bullets, simTime, tanks, maze, { reloadSeconds, shotCooldownEnabled, tankColoredBullets });
+        fire(tank, index, bullets, simTime, tanks, maze, { reloadSeconds, shotCooldownEnabled, tankColoredBullets, soulWeightPercent });
       }
     }
     for (let first = 0; first < tanks.length; first += 1) {

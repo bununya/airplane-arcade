@@ -58,7 +58,15 @@ let spawnProtectionSeconds = Math.max(0, Math.min(5,
 let tankSpeedPercent = Math.max(50, Math.min(150, Number(storedPreferences.tankSpeedPercent) || 100));
 let flagCarrierSpeedPercent = Math.max(50, Math.min(100, Number(storedPreferences.flagCarrierSpeedPercent) || 85));
 let speedBoostPercent = Math.max(100, Math.min(200, Number(storedPreferences.speedBoostPercent) || 125));
-let payloadSpeedPercent = Math.max(50, Math.min(200, Number(storedPreferences.payloadSpeedPercent) || 100));
+const storedPayloadSpeed = Number(storedPreferences.payloadSpeedPercent);
+const payloadSpeedSettingVersion = Number(storedPreferences.payloadSpeedSettingVersion) || 0;
+let payloadSpeedPercent = payloadSpeedSettingVersion >= 2
+  ? Math.max(50, Math.min(150, Number.isFinite(storedPayloadSpeed) ? storedPayloadSpeed : 100))
+  : Number.isFinite(storedPayloadSpeed)
+    ? Math.max(50, Math.min(150, storedPayloadSpeed === 100 ? 100 : storedPayloadSpeed - 50))
+    : 100;
+let soulWeightPercent = Math.max(0, Math.min(15,
+  Number.isFinite(Number(storedPreferences.soulWeightPercent)) ? Number(storedPreferences.soulWeightPercent) : 5));
 if (Array.isArray(storedPreferences.colors)) storedPreferences.colors.slice(0, 3).forEach((value, index) => {
   selectedTankColors[index] = Math.max(0, Math.min(PALETTES.length - 1, Number(value) || 0));
 });
@@ -87,6 +95,7 @@ function savePreferences() {
       objectiveTeamSize, ctfTeamSize, payloadTeamSize, objectiveDuration: objectiveMatchDuration, soulTeamSize, colors: selectedTankColors,
       controls: selectedControlIds, bulletReloadSeconds, bulletReloadCustomized, shotCooldownEnabled, tankColoredBullets,
       respawnDelaySeconds, spawnProtectionSeconds, tankSpeedPercent, flagCarrierSpeedPercent, speedBoostPercent, payloadSpeedPercent,
+      payloadSpeedSettingVersion: 2, soulWeightPercent,
       soundVolume: soundManager.volume, soundMuted: soundManager.muted
     }));
   } catch { /* Keep settings usable when local storage is disabled. */ }
@@ -467,7 +476,7 @@ function startCurrent() {
       mapSeed: previewMapSeed,
       reloadSeconds: bulletReloadSeconds, shotCooldownEnabled, tankColoredBullets,
       respawnDelaySeconds, spawnProtectionSeconds,
-      tankSpeedPercent, flagCarrierSpeedPercent, speedBoostPercent, payloadSpeedPercent,
+      tankSpeedPercent, flagCarrierSpeedPercent, speedBoostPercent, payloadSpeedPercent, soulWeightPercent,
       ignoreFullscreenTransitionBlur: () => Date.now() < fullscreenTransitionUntil,
       playSound: (kind) => soundManager.play(kind),
       onPauseState: (paused) => {
@@ -596,8 +605,12 @@ $('speedBoostStrength').addEventListener('input', (event) => {
   $('speedBoostStrengthValue').textContent = `${speedBoostPercent}%`;
 });
 $('payloadSpeed').addEventListener('input', (event) => {
-  payloadSpeedPercent = Math.max(50, Math.min(200, Number(event.currentTarget.value) || 100));
+  payloadSpeedPercent = Math.max(50, Math.min(150, Number(event.currentTarget.value) || 100));
   $('payloadSpeedValue').textContent = `${payloadSpeedPercent}%`;
+});
+$('soulWeight').addEventListener('input', (event) => {
+  soulWeightPercent = Math.max(0, Math.min(15, Number(event.currentTarget.value) || 0));
+  $('soulWeightValue').textContent = `${soulWeightPercent}% / soul`;
 });
 $('resetGameplaySettings').addEventListener('click', () => {
   bulletReloadSeconds = 2;
@@ -610,6 +623,7 @@ $('resetGameplaySettings').addEventListener('click', () => {
   flagCarrierSpeedPercent = 85;
   speedBoostPercent = 125;
   payloadSpeedPercent = 100;
+  soulWeightPercent = 5;
   $('reloadTime').value = String(bulletReloadSeconds);
   $('reloadTimeValue').textContent = `${bulletReloadSeconds.toFixed(1)}s`;
   $('shotCooldownToggle').setAttribute('aria-checked', 'true');
@@ -626,6 +640,8 @@ $('resetGameplaySettings').addEventListener('click', () => {
   $('speedBoostStrengthValue').textContent = `${speedBoostPercent}%`;
   $('payloadSpeed').value = String(payloadSpeedPercent);
   $('payloadSpeedValue').textContent = `${payloadSpeedPercent}%`;
+  $('soulWeight').value = String(soulWeightPercent);
+  $('soulWeightValue').textContent = `${soulWeightPercent}% / soul`;
   savePreferences();
 });
 document.addEventListener('input', savePreferences);
@@ -725,6 +741,8 @@ $('speedBoostStrength').value = String(speedBoostPercent);
 $('speedBoostStrengthValue').textContent = `${speedBoostPercent}%`;
 $('payloadSpeed').value = String(payloadSpeedPercent);
 $('payloadSpeedValue').textContent = `${payloadSpeedPercent}%`;
+$('soulWeight').value = String(soulWeightPercent);
+$('soulWeightValue').textContent = `${soulWeightPercent}% / soul`;
 Array.from($('tanksSettings').querySelectorAll('[data-player-control]')).forEach((select, index) => {
   select.value = selectedControlIds[index];
 });

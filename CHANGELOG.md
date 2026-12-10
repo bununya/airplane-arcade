@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.4
+
+- Labeled end-card entries as PLAYER or BOT so local players are easy to distinguish from computer opponents.
+- Added a saved Soul Weight slider to adjust the movement penalty for each carried soul.
+- Changed Payload speed to a 50%–150% slider; 100% now matches the previous 150% setting, including migration of saved preferences.
+- Made Gladiator's +5 score popups stay visible longer and read more clearly.
+- Improved Flag Capture bot defense and objective focus, and moved Payload bots closer to the cart while making them challenge nearby opponents.
+
 ## 2.2.3
 
 - Fixed Payload to use the same full 4v4 arena for Solo, Duos, Trios, and Squads.

@@ -1,10 +1,9 @@
-Tanks 2.2.3 improves Payload routes, bot combat, and the results screen.
+Tanks 2.2.4 improves objective-mode bots and adds movement controls.
 
-- Payload uses the full 4v4 arena at every team size. Two 90-degree switchback tracks can be mirrored or inverted between matches.
-- Set Payload movement speed from 50% to 200% in Settings. Teammates in the control ring still add their escort speed bonus.
-- Bots now attempt legal ricochet shots when walls block their direct line to an opponent.
-- Standard, mini, shotgun, and rocket projectiles no longer have outlines.
-- Results-screen tanks face right and keep their in-game shape and team colors.
-- The Gladiator capture square is about 10% larger.
+- End cards clearly label human players and bots.
+- Adjust the Soul Hunter movement penalty per carried soul with the new Soul Weight slider.
+- Payload speed now ranges from 50% to 150%; its default 100% matches the previous 150% speed, and saved preferences migrate automatically.
+- Gladiator +5 score popups are more visible.
+- Flag Capture bots defend and pursue flags more reliably. Payload bots stay closer to the cart and challenge opponents contesting it.
 
 The Windows x64 installer checks for updates automatically. View download progress in Settings and restart when ready to install.
