@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{[^}]+\};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -293,12 +293,15 @@ test('Soul Hunter Duos bases and team spawn pockets use the four outer corners',
   }
 });
 
-test('Flag carriers move 15 percent slower and Survival results omit bots', () => {
+test('Soul weight is adjustable, Flag carriers move slower, and result cards label bots', () => {
   assert.equal(engine.tankMaxSpeed({ carryingFlag: false }, {}), 198);
   assert.equal(engine.tankMaxSpeed({ carryingFlag: true }, {}), 198 * .85);
+  assert.ok(Math.abs(engine.tankMaxSpeed({ carriedSouls: 2 }, {}, 10) - (198 * .9 ** 2)) < 1e-9);
   const lineup = [{ isBot: false }, { isBot: true }, { isBot: false }, { isBot: true }];
   assert.deepEqual(engine.resultEntriesForMatch(lineup, true).map(({ index }) => index), [0, 2]);
   assert.deepEqual(engine.resultEntriesForMatch(lineup, false).map(({ index }) => index), [0, 1, 2, 3]);
+  assert.equal(engine.resultDisplayName(lineup[0], 0, 2), 'PLAYER 1');
+  assert.equal(engine.resultDisplayName({ isBot: true }, 2, 2), 'BOT 1');
 });
 
 test('reload duration is adjustable and Rapid Fire halves both cooldown times', () => {

@@ -96,11 +96,12 @@ app.whenReady().then(async () => {
     windowRef.focus();
     await evaluate(`
       localStorage.clear();
-      localStorage.setItem('tanks.setup.preferences.v1', JSON.stringify({ bulletReloadSeconds: 3 }));
+      localStorage.setItem('tanks.setup.preferences.v1', JSON.stringify({ bulletReloadSeconds: 3, payloadSpeedPercent: 150 }));
     `);
     await windowRef.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
     await waitFor('Boolean(window.tanksCollection)');
     assert.equal(await evaluate("document.getElementById('reloadTime').value"), '2', 'old default reload setting migrates to 2 seconds');
+    assert.equal(await evaluate("document.getElementById('payloadSpeed').value"), '100', 'old 150% Payload setting migrates to new 100% default');
     await evaluate(`
       window.__soakErrors = [];
       window.addEventListener('error', event => window.__soakErrors.push(event.message));
@@ -113,7 +114,7 @@ app.whenReady().then(async () => {
       const reloadTime = document.getElementById('reloadTime');
       reloadTime.value = '1.7';
       reloadTime.dispatchEvent(new Event('input', { bubbles: true }));
-      for (const [id, value] of [['tankSpeed', '130'], ['flagCarrierSpeed', '70'], ['speedBoostStrength', '150'], ['payloadSpeed', '165']]) {
+      for (const [id, value] of [['tankSpeed', '130'], ['flagCarrierSpeed', '70'], ['speedBoostStrength', '150'], ['payloadSpeed', '125'], ['soulWeight', '9']]) {
         const slider = document.getElementById(id);
         slider.value = value;
         slider.dispatchEvent(new Event('input', { bubbles: true }));
@@ -130,7 +131,9 @@ app.whenReady().then(async () => {
     assert.equal(preferences.tankSpeedPercent, 130, 'tank speed is saved');
     assert.equal(preferences.flagCarrierSpeedPercent, 70, 'flag carrier speed is saved');
     assert.equal(preferences.speedBoostPercent, 150, 'Speed power-up strength is saved');
-    assert.equal(preferences.payloadSpeedPercent, 165, 'Payload speed is saved');
+    assert.equal(preferences.payloadSpeedPercent, 125, 'Payload speed is saved on the new scale');
+    assert.equal(preferences.payloadSpeedSettingVersion, 2, 'Payload speed scale version is saved');
+    assert.equal(preferences.soulWeightPercent, 9, 'Soul weight setting is saved');
     assert.equal(preferences.shotCooldownEnabled, false, 'shot cooldown toggle is saved');
     assert.equal(preferences.tankColoredBullets, true, 'tank-colored bullet setting is saved');
     await windowRef.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
@@ -141,8 +144,9 @@ app.whenReady().then(async () => {
     assert.equal(await evaluate("document.getElementById('tankSpeed').value"), '130', 'tank speed survives relaunch');
     assert.equal(await evaluate("document.getElementById('flagCarrierSpeed').value"), '70', 'flag carrier speed survives relaunch');
     assert.equal(await evaluate("document.getElementById('speedBoostStrength').value"), '150', 'Speed power-up strength survives relaunch');
-    assert.equal(await evaluate("document.getElementById('payloadSpeed').value"), '165', 'Payload speed survives relaunch');
-    assert.equal(await evaluate("document.querySelectorAll('.range-default-mark').length"), 8, 'every Settings slider marks its default');
+    assert.equal(await evaluate("document.getElementById('payloadSpeed').value"), '125', 'Payload speed survives relaunch');
+    assert.equal(await evaluate("document.getElementById('soulWeight').value"), '9', 'Soul weight survives relaunch');
+    assert.equal(await evaluate("document.querySelectorAll('.range-default-mark').length"), 9, 'every Settings slider marks its default');
     assert.equal(await evaluate("document.getElementById('shotCooldownToggle').getAttribute('aria-checked')"), 'false', 'shot cooldown setting survives relaunch');
     assert.equal(await evaluate("document.getElementById('tankColoredBulletsToggle').getAttribute('aria-checked')"), 'true', 'bullet-color setting survives relaunch');
     await evaluate("document.getElementById('soundSetup').click()");
@@ -157,6 +161,7 @@ app.whenReady().then(async () => {
     assert.equal(await evaluate("document.getElementById('reloadTime').value"), '2', 'reset restores the new 2-second reload default');
     assert.equal(await evaluate("document.getElementById('tankColoredBulletsToggle').getAttribute('aria-checked')"), 'false', 'reset restores gray bullets');
     assert.equal(await evaluate("document.getElementById('payloadSpeed').value"), '100', 'reset restores default Payload speed');
+    assert.equal(await evaluate("document.getElementById('soulWeight').value"), '5', 'reset restores default Soul weight');
 
     for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soul', 'payload']) await startMode(mode);
 
