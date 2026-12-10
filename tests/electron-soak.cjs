@@ -58,7 +58,7 @@ async function startMode(mode) {
   assert.equal(pausedLabel, 'PAUSE', `${mode}: pause button starts in its ready state`);
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }))");
   await waitFor("document.getElementById('otherPause').textContent === 'RESUME'");
-  assert.equal(await evaluate("document.getElementById('otherPause').getAttribute('aria-label')"), 'Resume match',
+  assert.equal(await evaluate("document.getElementById('otherPause').getAttribute('aria-label')"), 'Resume match (P)',
     `${mode}: pause shortcut updates the accessible action`);
   const pauseChoices = await evaluate(`({
     visible: !document.querySelector('.tanks-pause-overlay').classList.contains('is-hidden'),
