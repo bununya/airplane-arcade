@@ -100,7 +100,7 @@ function payloadCaptureState(teamIndices) {
 
 function payloadSpeedForPlayers(playerCount, speedPercent = 100) {
   const setting = Number.isFinite(Number(speedPercent)) ? Number(speedPercent) : 100;
-  const speedScale = Math.max(.5, Math.min(1.5, (setting + 50) / 100));
+  const speedScale = Math.max(.5, Math.min(2, setting / 100));
   return PAYLOAD_BASE_SPEED * speedScale * (1 + .25 * Math.max(0, Math.floor(Number(playerCount) || 0)));
 }
 
@@ -2426,6 +2426,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const tankSpeedMultiplier = Math.max(.5, Math.min(1.5, (Number(gameOptions.tankSpeedPercent) || 100) / 100));
   const flagCarrierSpeedMultiplier = Math.max(.5, Math.min(1, (Number(gameOptions.flagCarrierSpeedPercent) || 85) / 100));
   const configuredSpeedBoost = speedBoostScale(gameOptions.speedBoostPercent);
+  const payloadSpeedPercent = Number.isFinite(Number(gameOptions.payloadSpeedPercent))
+    ? Math.max(50, Math.min(150, Number(gameOptions.payloadSpeedPercent))) : 100;
   const requestedSoulWeight = Number(gameOptions.soulWeightPercent);
   const soulWeightPercent = Number.isFinite(requestedSoulWeight)
     ? Math.max(0, Math.min(95, requestedSoulWeight)) : 5;
@@ -2893,7 +2895,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         }
         const direction = payloadCart.teamIndex === 0 ? 1 : -1;
         payloadCart.distance = Math.max(payloadCart.track.start, Math.min(payloadCart.track.end,
-          payloadCart.distance + direction * payloadSpeedForPlayers(payloadCart.pushers, gameOptions.payloadSpeedPercent) * dt));
+          payloadCart.distance + direction * payloadSpeedForPlayers(payloadCart.pushers, payloadSpeedPercent + 50) * dt));
         Object.assign(payloadCart, payloadPointAtDistance(payloadCart.track, payloadCart.distance));
         if ((payloadCart.teamIndex === 0 && payloadCart.distance >= payloadCart.track.end)
           || (payloadCart.teamIndex === 1 && payloadCart.distance <= payloadCart.track.start)) {
@@ -4434,7 +4436,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       const enemyClose = nearestEnemy && nearestEnemy.distance < maze.cell * (2.4 + carried * .22);
       const lowOnAmmo = tank.ammo <= 0 || tank.reloadTimer > 0;
       const lateMatch = matchTimeRemaining <= Math.max(20, carried * 5);
-      const bankThreshold = protectingLead || lateMatch ? 1 : 3;
+      const bankThreshold = protectingLead || lateMatch ? 1 : 2;
       const shouldBank = carried > 0 && (carried >= bankThreshold
         || (carried >= 2 && enemyClose) || (carried >= 1 && lowOnAmmo) || !enemies.length);
       if (shouldBank) {
@@ -4446,10 +4448,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         const wealthyTarget = enemies.slice().sort((a, b) => {
           const aSouls = Math.max(0, Math.floor(a.tank.carriedSouls || 0));
           const bSouls = Math.max(0, Math.floor(b.tank.carriedSouls || 0));
-          return (bSouls - aSouls) * maze.cell * 1.8 + a.distance - b.distance;
+          return (bSouls - aSouls) * maze.cell * 2.6 + a.distance - b.distance;
         })[0];
         const powerupWorthChasing = powerRouteAvailable && selectedPower && selectedPower.risk < 1.05
-          && (!wealthyTarget || selectedPower.distance < wealthyTarget.distance * .72);
+          && (!wealthyTarget || selectedPower.distance < wealthyTarget.distance * .6);
         if (powerupWorthChasing) {
           brain.targetKind = 'powerup';
           brain.targetPlayer = null;

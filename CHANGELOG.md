@@ -7,6 +7,7 @@
 - Changed Payload speed to a 50%–150% slider; 100% now matches the previous 150% setting, including migration of saved preferences.
 - Made Gladiator's +5 score popups stay visible longer and read more clearly.
 - Improved Flag Capture bot defense and objective focus, and moved Payload bots closer to the cart while making them challenge nearby opponents.
+- Improved Soul Hunter bots' scoring discipline: they bank sooner and favor hunting opponents carrying more souls.
 
 ## 2.2.3
 
