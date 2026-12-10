@@ -8,10 +8,15 @@ const modeNames = {
   hill: 'GLADIATOR',
   ctf: 'FLAG CAPTURE',
   soul: 'SOUL HUNTER',
-  payload: 'PAYLOAD'
+  payload: 'PAYLOAD',
+  practice: 'PRACTICE'
 };
+const practiceModeNames = { battle: 'BATTLE', survival: 'SURVIVAL', hill: 'GLADIATOR', ctf: 'FLAG CAPTURE', soul: 'SOUL HUNTER', payload: 'PAYLOAD', dodge: 'BULLET DODGE' };
 const teamCount = 4;
 let selectedTanksMode = 'battle';
+let selectedPracticeMode = 'battle';
+let survivalDifficulty = 'normal';
+let practiceDodgeRate = 2;
 let selectedTanksPlayerCount = 2;
 let selectedBotCount = 0;
 let battleTeamSize = 0;
@@ -34,6 +39,9 @@ try { storedPreferences = JSON.parse(localStorage.getItem(PREFERENCES_KEY) || '{
 catch { storedPreferences = {}; }
 const validModes = new Set(Object.keys(modeNames));
 if (validModes.has(storedPreferences.mode)) selectedTanksMode = storedPreferences.mode;
+if (Object.hasOwn(practiceModeNames, storedPreferences.practiceMode)) selectedPracticeMode = storedPreferences.practiceMode;
+if (storedPreferences.survivalDifficulty === 'hard') survivalDifficulty = 'hard';
+practiceDodgeRate = Math.max(1, Math.min(12, Math.round(Number(storedPreferences.practiceDodgeRate) || 2)));
 selectedTanksPlayerCount = Math.max(1, Math.min(3, Number(storedPreferences.players) || 2));
 selectedBotCount = Math.max(0, Math.min(24, Number(storedPreferences.bots) || 0));
 botCountTouched = Number.isFinite(Number(storedPreferences.bots));
@@ -90,7 +98,8 @@ const soundManager = createSoundManager({
 function savePreferences() {
   try {
     localStorage.setItem(PREFERENCES_KEY, JSON.stringify({
-      mode: selectedTanksMode, players: selectedTanksPlayerCount, bots: selectedBotCount,
+      mode: selectedTanksMode, practiceMode: selectedPracticeMode, survivalDifficulty, practiceDodgeRate,
+      players: selectedTanksPlayerCount, bots: selectedBotCount,
       battleTeamSize, battleRounds: battleRoundsToWin,
       objectiveTeamSize, ctfTeamSize, payloadTeamSize, objectiveDuration: objectiveMatchDuration, soulTeamSize, colors: selectedTankColors,
       controls: selectedControlIds, bulletReloadSeconds, bulletReloadCustomized, shotCooldownEnabled, tankColoredBullets,
@@ -129,26 +138,31 @@ function toggleSound() {
   savePreferences();
 }
 
+function setupGameMode() {
+  return selectedTanksMode === 'practice' ? selectedPracticeMode === 'dodge' ? 'battle' : selectedPracticeMode : selectedTanksMode;
+}
+
 function isObjectiveMode() {
-  return selectedTanksMode === 'hill' || selectedTanksMode === 'ctf';
+  return setupGameMode() === 'hill' || setupGameMode() === 'ctf';
 }
 
 function isTimedMode() {
-  return isObjectiveMode() || selectedTanksMode === 'soul';
+  return isObjectiveMode() || setupGameMode() === 'soul';
 }
 
 function currentTeamCount() {
-  if (selectedTanksMode === 'ctf') return 2;
-  if (selectedTanksMode === 'payload') return 2;
+  const mode = setupGameMode();
+  if (mode === 'ctf' || mode === 'payload') return 2;
   return teamCount;
 }
 
 function currentTeamSize() {
-  if (selectedTanksMode === 'battle') return battleTeamSize;
-  if (selectedTanksMode === 'ctf') return ctfTeamSize;
-  if (selectedTanksMode === 'payload') return payloadTeamSize;
+  const mode = setupGameMode();
+  if (mode === 'battle') return battleTeamSize;
+  if (mode === 'ctf') return ctfTeamSize;
+  if (mode === 'payload') return payloadTeamSize;
   if (isObjectiveMode()) return objectiveTeamSize;
-  if (selectedTanksMode === 'soul') return soulTeamSize;
+  if (mode === 'soul') return soulTeamSize;
   return 0;
 }
 
@@ -163,20 +177,23 @@ function formatDuration(seconds) {
 }
 
 function maxHumanPlayers() {
-  if (selectedTanksMode === 'survival') return 3;
-  if (selectedTanksMode === 'ctf') return maxLocalPlayersForTeams(2, ctfTeamSize);
-  if (selectedTanksMode === 'payload') return maxLocalPlayersForTeams(2, payloadTeamSize);
-  if (selectedTanksMode === 'soul' && currentTeamSize() === 2) return 2;
+  const mode = setupGameMode();
+  if (mode === 'survival') return 3;
+  if (mode === 'ctf') return maxLocalPlayersForTeams(2, ctfTeamSize);
+  if (mode === 'payload') return maxLocalPlayersForTeams(2, payloadTeamSize);
+  if (mode === 'soul' && currentTeamSize() === 2) return 2;
   const size = currentTeamSize();
   if (!size || size === 1) return 3;
   return size;
 }
 
 function botLimits() {
+  if (selectedTanksMode === 'practice') return { min: 0, max: 0 };
+  const mode = setupGameMode();
   const size = currentTeamSize();
-  if (selectedTanksMode === 'survival') return { min: 0, max: 0 };
-  if (selectedTanksMode === 'ctf' || selectedTanksMode === 'payload') {
-    const size = selectedTanksMode === 'ctf' ? ctfTeamSize : payloadTeamSize;
+  if (mode === 'survival') return { min: 0, max: 0 };
+  if (mode === 'ctf' || mode === 'payload') {
+    const size = mode === 'ctf' ? ctfTeamSize : payloadTeamSize;
     const required = requiredTeamBotCount(2, size, selectedTanksPlayerCount);
     return { min: required, max: required };
   }
@@ -187,9 +204,11 @@ function botLimits() {
 }
 
 function defaultBotCount() {
-  if (selectedTanksMode === 'survival') return 0;
-  if (selectedTanksMode === 'ctf' || selectedTanksMode === 'payload') {
-    const size = selectedTanksMode === 'ctf' ? ctfTeamSize : payloadTeamSize;
+  if (selectedTanksMode === 'practice') return 0;
+  const mode = setupGameMode();
+  if (mode === 'survival') return 0;
+  if (mode === 'ctf' || mode === 'payload') {
+    const size = mode === 'ctf' ? ctfTeamSize : payloadTeamSize;
     return requiredTeamBotCount(2, size, selectedTanksPlayerCount);
   }
   const size = currentTeamSize();
@@ -198,15 +217,17 @@ function defaultBotCount() {
 }
 
 function drawTanksSetupPreview() {
-  const mode = selectedTanksMode;
+  const mode = setupGameMode();
   const teamSize = currentTeamSize();
   const survival = mode === 'survival';
   drawTanksPreview($('tanksPreviewCanvas'), 'tiny', selectedTanksPlayerCount,
-    survival ? Math.max(2, selectedTanksPlayerCount) : selectedBotCount, selectedTankColors,
+    selectedTanksMode === 'practice' ? 0 : survival ? Math.max(2, selectedTanksPlayerCount) : selectedBotCount, selectedTankColors,
     { mode, survival, objectiveMode: mode === 'hill' || mode === 'ctf' || mode === 'payload',
       payloadMode: mode === 'payload', soulMode: mode === 'soul',
-      teamMode: teamSize > 0, teamSize: teamSize || 1, teamCount: currentTeamCount(), mapSeed: previewMapSeed });
-  $('previewModeLabel').textContent = modeNames[mode];
+      teamMode: teamSize > 0, teamSize: teamSize || 1, teamCount: currentTeamCount(), mapSeed: previewMapSeed,
+      practice: selectedTanksMode === 'practice' });
+  $('previewModeLabel').textContent = selectedTanksMode === 'practice'
+    ? `PRACTICE · ${practiceModeNames[selectedPracticeMode]}` : modeNames[mode];
 }
 
 const SURVIVAL_RECORDS_KEY = 'airplane.tanks.survival.highscores.v1';
@@ -225,31 +246,40 @@ function refreshSurvivalRecord() {
 }
 
 function modeCopy() {
-  if (selectedTanksMode === 'survival') return {
-    eyebrow: 'SURVIVAL',
-    description: 'Keep your team alive and set a new high score.'
+  const mode = setupGameMode();
+  if (selectedTanksMode === 'practice') return {
+    eyebrow: `PRACTICE · ${practiceModeNames[selectedPracticeMode]}`,
+    description: selectedPracticeMode === 'dodge'
+      ? 'Dodge incoming fire. Adjust the shot rate to set the pace.'
+      : 'Free play. Grant power-ups and add stationary targets anytime.'
   };
-  if (selectedTanksMode === 'hill') return {
+  if (mode === 'survival') return {
+    eyebrow: 'SURVIVAL',
+    description: survivalDifficulty === 'hard'
+      ? 'Hard waves bring twice the bots, each with a random power-up.'
+      : 'Keep your team alive and set a new high score.'
+  };
+  if (mode === 'hill') return {
     eyebrow: 'GLADIATOR',
     description: 'Earn 5 points each second your team controls the hill. Takedowns are worth 5.'
   };
-  if (selectedTanksMode === 'ctf') return {
+  if (mode === 'ctf') return {
     eyebrow: 'FLAG CAPTURE',
     description: 'Steal the other team’s flag and return it to yours.'
   };
-  if (selectedTanksMode === 'soul') return {
+  if (mode === 'soul') return {
     eyebrow: soulTeamSize === 2 ? 'SOUL HUNTER · DUOS' : 'SOUL HUNTER · FREE FOR ALL',
     description: 'Bank carried souls at your flag. A kill steals carried souls and adds one.'
   };
-  if (selectedTanksMode === 'payload') return {
+  if (mode === 'payload') return {
     eyebrow: `PAYLOAD · ${['', 'SOLO', 'DUOS', 'TRIOS', 'SQUAD'][payloadTeamSize]}`,
     description: 'Escort the crown along the winding route. The larger team in the ring moves it.'
   };
-  if (battleTeamSize === 2) return {
+  if (mode === 'battle' && battleTeamSize === 2) return {
     eyebrow: 'BATTLE · DUOS',
     description: 'Four teams of two. Last team standing earns the point.'
   };
-  if (battleTeamSize === 3) return {
+  if (mode === 'battle' && battleTeamSize === 3) return {
     eyebrow: 'BATTLE · TRIOS',
     description: 'Four teams of three. Last team standing earns the point.'
   };
@@ -261,18 +291,36 @@ function modeCopy() {
 
 function refreshModeCopy() {
   const copy = modeCopy();
+  const mode = setupGameMode();
   $('modeEyebrow').textContent = copy.eyebrow;
   $('modeDescription').textContent = copy.description;
+  $('practiceModeOptions').classList.toggle('is-hidden', selectedTanksMode !== 'practice');
+  $('practiceModeOptions').querySelectorAll('[data-practice-mode]').forEach((button) => {
+    const selected = button.dataset.practiceMode === selectedPracticeMode;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  $('practiceDodgeSetting').classList.toggle('is-hidden', selectedTanksMode !== 'practice' || selectedPracticeMode !== 'dodge');
+  $('practiceDodgeRate').value = String(practiceDodgeRate);
+  $('practiceDodgeRateValue').textContent = String(practiceDodgeRate);
+  $('survivalDifficultySetting').classList.toggle('is-hidden', mode !== 'survival' || selectedTanksMode === 'practice');
+  $('survivalDifficultySetting').querySelectorAll('[data-survival-difficulty]').forEach((button) => {
+    const selected = button.dataset.survivalDifficulty === survivalDifficulty;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  $('survivalDifficultyHint').textContent = survivalDifficulty === 'hard'
+    ? 'Twice the bots each wave. Every bot gets a random power-up.' : 'Face harder waves each round.';
   $('playerSettingLabel').textContent = usesTeams() && currentTeamSize() > 1 ? 'YOUR TEAM' : 'LOCAL PLAYERS';
-  $('formatLabel').textContent = selectedTanksMode === 'battle' ? 'BATTLE FORMAT'
-    : selectedTanksMode === 'soul' ? 'FORMAT' : 'TEAM FORMAT';
+  $('formatLabel').textContent = mode === 'battle' ? 'BATTLE FORMAT'
+    : mode === 'soul' ? 'FORMAT' : 'TEAM FORMAT';
   $('teamModeHint').textContent = currentTeamSize() === 0
     ? 'Free-for-all. Add up to 24 bots.'
-    : selectedTanksMode === 'soul' && currentTeamSize() === 2
+    : mode === 'soul' && currentTeamSize() === 2
       ? `${currentTeamCount()} teams of 2 · Bots fill open slots.`
-    : selectedTanksMode === 'ctf'
+    : mode === 'ctf'
       ? `Two teams of ${currentTeamSize()} · Bots fill the open slots.`
-    : selectedTanksMode === 'payload'
+    : mode === 'payload'
       ? `Two teams of ${payloadTeamSize} · Bots fill open slots.`
     : isObjectiveMode()
       ? `${currentTeamCount()} ${currentTeamSize() === 1 ? 'solo teams' : `teams of ${currentTeamSize()}`} · Bots fill open slots.`
@@ -280,31 +328,36 @@ function refreshModeCopy() {
   const target = battleRoundsToWin;
   $('battleRoundsToWin').value = String(target);
   $('battleRoundsValue').textContent = `${target} ${target === 1 ? 'WIN' : 'WINS'}`;
-  $('startButton').innerHTML = selectedTanksMode === 'battle' ? 'PLAY BATTLE <span>↗</span>'
-    : selectedTanksMode === 'survival' ? 'PLAY SURVIVAL <span>↗</span>'
-      : selectedTanksMode === 'hill' ? 'PLAY GLADIATOR <span>↗</span>'
-        : selectedTanksMode === 'ctf' ? 'PLAY FLAG CAPTURE <span>↗</span>'
-          : selectedTanksMode === 'payload' ? 'PLAY PAYLOAD <span>↗</span>' : 'PLAY SOUL HUNTER <span>↗</span>';
-  $('otherGameTitle').textContent = modeNames[selectedTanksMode];
+  $('startButton').innerHTML = selectedTanksMode === 'practice'
+    ? 'START PRACTICE <span>↗</span>'
+    : mode === 'battle' ? 'PLAY BATTLE <span>↗</span>'
+      : mode === 'survival' ? 'PLAY SURVIVAL <span>↗</span>'
+        : mode === 'hill' ? 'PLAY GLADIATOR <span>↗</span>'
+          : mode === 'ctf' ? 'PLAY FLAG CAPTURE <span>↗</span>'
+            : mode === 'payload' ? 'PLAY PAYLOAD <span>↗</span>' : 'PLAY SOUL HUNTER <span>↗</span>';
+  $('otherGameTitle').textContent = selectedTanksMode === 'practice'
+    ? `PRACTICE · ${practiceModeNames[selectedPracticeMode]}` : modeNames[mode];
 }
 
 function refreshFormatOptions() {
-  const battle = selectedTanksMode === 'battle';
-  $('modeFormatSetting').classList.toggle('is-hidden', selectedTanksMode === 'survival');
-  $('battleRoundsSetting').classList.toggle('is-hidden', !battle);
-  $('objectiveTimerSetting').classList.toggle('is-hidden', !isTimedMode());
+  const mode = setupGameMode();
+  const practice = selectedTanksMode === 'practice';
+  const battle = mode === 'battle';
+  $('modeFormatSetting').classList.toggle('is-hidden', practice || mode === 'survival');
+  $('battleRoundsSetting').classList.toggle('is-hidden', practice || !battle);
+  $('objectiveTimerSetting').classList.toggle('is-hidden', practice || !isTimedMode());
   $('objectiveMatchDuration').value = String(objectiveMatchDuration);
   $('objectiveDurationValue').textContent = formatDuration(objectiveMatchDuration);
   $('teamFormatOptions').querySelectorAll('[data-team-size]').forEach((button) => {
     const size = Number(button.dataset.teamSize);
     const visible = battle ? [0, 2, 3].includes(size)
-      : selectedTanksMode === 'soul' ? [0, 2].includes(size)
-      : selectedTanksMode === 'ctf' || selectedTanksMode === 'payload' ? [1, 2, 3, 4].includes(size)
+      : mode === 'soul' ? [0, 2].includes(size)
+      : mode === 'ctf' || mode === 'payload' ? [1, 2, 3, 4].includes(size)
           : [1, 2].includes(size);
     button.classList.toggle('is-hidden', !visible);
     button.textContent = battle ? size === 0 ? 'FREE FOR ALL' : size === 2 ? 'DUOS' : 'TRIOS'
-      : selectedTanksMode === 'soul' ? size === 0 ? 'FREE FOR ALL' : 'DUOS'
-        : selectedTanksMode === 'ctf' || selectedTanksMode === 'payload' ? ['','SOLO · 1V1','DUOS · 2V2','TRIOS · 3V3','SQUAD · 4V4'][size]
+      : mode === 'soul' ? size === 0 ? 'FREE FOR ALL' : 'DUOS'
+        : mode === 'ctf' || mode === 'payload' ? ['','SOLO · 1V1','DUOS · 2V2','TRIOS · 3V3','SQUAD · 4V4'][size]
           : size === 1 ? 'SOLO' : 'DUOS';
     const selected = size === currentTeamSize();
     button.classList.toggle('selected', selected);
@@ -317,14 +370,16 @@ function setDefaultBotCount() {
 }
 
 function refreshBotOptions() {
+  if (selectedTanksMode === 'practice') selectedBotCount = 0;
+  const mode = setupGameMode();
   const { min, max } = botLimits();
   selectedBotCount = Math.max(min, Math.min(max, Math.trunc(Number(selectedBotCount) || 0)));
   $('tanksBotCount').min = String(min);
   $('tanksBotCount').max = String(max);
   $('tanksBotCount').value = String(selectedBotCount);
-  $('tanksBotCount').readOnly = selectedTanksMode === 'ctf' || selectedTanksMode === 'payload';
-  $('tanksBotCount').labels[0].textContent = selectedTanksMode === 'ctf' || selectedTanksMode === 'payload' ? 'AUTO' : 'COUNT';
-  $('tanksBotSetting').classList.toggle('is-hidden', selectedTanksMode === 'survival');
+  $('tanksBotCount').readOnly = mode === 'ctf' || mode === 'payload';
+  $('tanksBotCount').labels[0].textContent = mode === 'ctf' || mode === 'payload' ? 'AUTO' : 'COUNT';
+  $('tanksBotSetting').classList.toggle('is-hidden', selectedTanksMode === 'practice' || mode === 'survival');
   drawTanksSetupPreview();
   refreshModeCopy();
 }
@@ -428,17 +483,33 @@ function refreshSetup() {
 
 function selectMode(mode) {
   if (!modeNames[mode]) return;
+  if (mode === 'practice' && selectedTanksMode !== 'practice') {
+    selectedPracticeMode = selectedTanksMode;
+    selectedTanksPlayerCount = 1;
+    selectedBotCount = 0;
+    botCountTouched = true;
+  }
   selectedTanksMode = mode;
+  if (mode === 'practice') selectedBotCount = 0;
   botCountTouched = false;
   setDefaultBotCount();
   refreshSetup();
 }
 
+function selectPracticeMode(mode) {
+  if (!Object.hasOwn(practiceModeNames, mode)) return;
+  selectedPracticeMode = mode;
+  selectedBotCount = 0;
+  botCountTouched = false;
+  refreshSetup();
+}
+
 function changeTeamFormat(size) {
-  if (selectedTanksMode === 'battle') battleTeamSize = [0, 2, 3].includes(size) ? size : 0;
-  else if (selectedTanksMode === 'soul') soulTeamSize = size === 2 ? 2 : 0;
-  else if (selectedTanksMode === 'ctf') ctfTeamSize = [1, 2, 3, 4].includes(size) ? size : 1;
-  else if (selectedTanksMode === 'payload') payloadTeamSize = [1, 2, 3, 4].includes(size) ? size : 1;
+  const mode = setupGameMode();
+  if (mode === 'battle') battleTeamSize = [0, 2, 3].includes(size) ? size : 0;
+  else if (mode === 'soul') soulTeamSize = size === 2 ? 2 : 0;
+  else if (mode === 'ctf') ctfTeamSize = [1, 2, 3, 4].includes(size) ? size : 1;
+  else if (mode === 'payload') payloadTeamSize = [1, 2, 3, 4].includes(size) ? size : 1;
   else if (isObjectiveMode()) objectiveTeamSize = size === 1 ? 1 : 2;
   botCountTouched = false;
   selectedTanksPlayerCount = Math.min(selectedTanksPlayerCount, maxHumanPlayers());
@@ -468,20 +539,25 @@ function returnToSetup() {
 function startCurrent() {
   refreshBotOptions();
   soundManager.unlock();
+  const practice = selectedTanksMode === 'practice';
+  const mode = setupGameMode();
+  const practiceDodge = practice && selectedPracticeMode === 'dodge';
   const teamSize = currentTeamSize();
-  const requestedMode = `${selectedTanksMode}-${teamSize || 'ffa'}`;
+  const requestedMode = `${selectedTanksMode}-${mode}-${teamSize || 'ffa'}-${survivalDifficulty}-${practiceDodgeRate}`;
   if (activeMode === requestedMode && activeGame) return true;
   activeGame?.destroy?.();
   activeMode = requestedMode;
   $('setupScreen').classList.add('is-hidden');
   $('settingsScreen').classList.add('is-hidden');
   $('otherGameScreen').classList.remove('is-hidden');
-  $('otherGameTitle').textContent = modeNames[selectedTanksMode];
+  $('otherGameTitle').textContent = practice
+    ? `PRACTICE · ${practiceModeNames[selectedPracticeMode]}` : modeNames[mode];
   $('otherGameMount').replaceChildren();
   const fullscreenTransitionUntil = Date.now() + 1200;
   activeGame = startTanksGame($('otherGameMount'), 'tiny', selectedTanksPlayerCount,
     selectedControlIds, selectedBotCount, selectedTankColors,
-    { mode: selectedTanksMode, teamSize, teamCount: currentTeamCount(), matchDurationSeconds: objectiveMatchDuration,
+    { mode, practice, practiceDodge, practiceDodgeRate, survivalHardMode: survivalDifficulty === 'hard',
+      teamSize, teamCount: currentTeamCount(), matchDurationSeconds: objectiveMatchDuration,
       targetWins: battleRoundsToWin,
       mapSeed: previewMapSeed,
       reloadSeconds: bulletReloadSeconds, shotCooldownEnabled, tankColoredBullets,
@@ -506,6 +582,22 @@ function startCurrent() {
 
 $('gameModeMenu').querySelectorAll('[data-game]').forEach((button) => {
   button.addEventListener('click', () => selectMode(button.dataset.game));
+});
+$('practiceModeOptions').querySelectorAll('[data-practice-mode]').forEach((button) => {
+  button.addEventListener('click', () => selectPracticeMode(button.dataset.practiceMode));
+});
+$('survivalDifficultySetting').querySelectorAll('[data-survival-difficulty]').forEach((button) => {
+  button.addEventListener('click', () => {
+    survivalDifficulty = button.dataset.survivalDifficulty === 'hard' ? 'hard' : 'normal';
+    savePreferences();
+    refreshSetup();
+  });
+});
+$('practiceDodgeRate').addEventListener('input', () => {
+  practiceDodgeRate = Math.max(1, Math.min(12, Number($('practiceDodgeRate').value) || 2));
+  $('practiceDodgeRateValue').textContent = String(practiceDodgeRate);
+  savePreferences();
+  drawTanksSetupPreview();
 });
 $('teamFormatOptions').querySelectorAll('[data-team-size]').forEach((button) => {
   button.addEventListener('click', () => changeTeamFormat(Number(button.dataset.teamSize)));
@@ -734,7 +826,7 @@ $('updateAction').addEventListener('click', () => {
 window.tanks?.onUpdateState?.(renderUpdateState);
 window.tanks?.getUpdateState?.().then(renderUpdateState);
 window.tanksCollection = {
-  startCurrent, returnToSetup, getSelectedGame: () => selectedTanksMode,
+  startCurrent, returnToSetup, getSelectedGame: () => selectedTanksMode === 'practice' ? 'practice' : selectedTanksMode,
   getRuntimeSnapshot: () => activeGame?.getRuntimeSnapshot?.() || null
 };
 

@@ -16,6 +16,7 @@ const POWERUP_MAX_GAP = 18;
 const LASER_SPEED = 1800;
 const MAX_BOTS = 24;
 const MAX_SURVIVAL_BOTS = 24;
+const MAX_PRACTICE_TARGETS = 12;
 const DUO_TEAM_COUNT = 4;
 const TRIO_TEAM_COUNT = 4;
 const MAX_POWER_QUEUE = 8;
@@ -56,6 +57,18 @@ export function projectileCanHitTank(bullet, index, tank, owner) {
     || (owner?.teamId && tank.teamId === owner.teamId)
     || tank.exploding || tank.spawnProtection > 0) return false;
   return bullet.type !== 'laser' || !bullet.hitPlayers?.includes(index);
+}
+
+function rocketBlastVictims(tanks, rocket, blastRadius = 76) {
+  const protectedOwners = [rocket.owner, rocket.originalOwner].filter(Number.isInteger);
+  const protectedTeams = new Set(protectedOwners.map((owner) => tanks[owner]?.teamId)
+    .filter((teamId) => teamId !== null && teamId !== undefined));
+  return tanks.map((tank, index) => ({ tank, index,
+    distance: Math.hypot(tank.x - rocket.x, tank.y - rocket.y) }))
+    .filter(({ tank, index, distance }) => !protectedOwners.includes(index) && !tank.exploding
+      && !protectedTeams.has(tank.teamId) && distance < blastRadius + tank.radius)
+    .sort((a, b) => a.distance - b.distance)
+    .map(({ index }) => index);
 }
 
 export function ctfBotShouldPrioritizeObjective(teamSize, carryingFlag, ownFlagHome) {
@@ -1827,11 +1840,11 @@ function resolveTankBump(first, second, maze) {
   if (distance < .001) { dx = 1; dy = 0; distance = 1; }
   const nx = dx / distance;
   const ny = dy / distance;
-  const push = (minimum - distance) / 2 + .1;
+  const push = (minimum - distance) / (first.practiceDummy || second.practiceDummy ? 1 : 2) + .1;
   const nextFirst = { x: first.x - nx * push, y: first.y - ny * push };
   const nextSecond = { x: second.x + nx * push, y: second.y + ny * push };
-  if (!collidesWithWall(nextFirst.x, nextFirst.y, first.radius, maze)) Object.assign(first, nextFirst);
-  if (!collidesWithWall(nextSecond.x, nextSecond.y, second.radius, maze)) Object.assign(second, nextSecond);
+  if (!first.practiceDummy && !collidesWithWall(nextFirst.x, nextFirst.y, first.radius, maze)) Object.assign(first, nextFirst);
+  if (!second.practiceDummy && !collidesWithWall(nextSecond.x, nextSecond.y, second.radius, maze)) Object.assign(second, nextSecond);
   const firstNormal = first.vx * nx + first.vy * ny;
   const secondNormal = second.vx * nx + second.vy * ny;
   if (secondNormal < firstNormal) {
@@ -1841,6 +1854,8 @@ function resolveTankBump(first, second, maze) {
     second.vx += (average - secondNormal) * nx;
     second.vy += (average - secondNormal) * ny;
   }
+  if (first.practiceDummy) { first.vx = 0; first.vy = 0; }
+  if (second.practiceDummy) { second.vx = 0; second.vy = 0; }
 }
 
 function segmentCircleHit(px, py, dx, dy, cx, cy, radius) {
@@ -2138,9 +2153,10 @@ function traceLaserPath(tank, maze) {
   return points;
 }
 
-function survivalBotsForWave(wave, humanPlayerCount) {
+function survivalBotsForWave(wave, humanPlayerCount, hardMode = false) {
   const scaledWave = humanPlayerCount === 1 ? wave + 1 : humanPlayerCount * wave;
-  return Math.min(Math.max(2, scaledWave), MAX_SURVIVAL_BOTS);
+  const normalCount = Math.min(Math.max(2, scaledWave), MAX_SURVIVAL_BOTS);
+  return Math.min(normalCount * (hardMode ? 2 : 1), MAX_SURVIVAL_BOTS * (hardMode ? 2 : 1));
 }
 
 function laserPathLength(points) {
@@ -2417,6 +2433,12 @@ function drawLaserAim(ctx, tank, maze) {
 }
 
 function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, controlIds = ['wasd', 'arrows', 'mouse'], botCount = 0, humanColorIndices = [], gameOptions = {}) {
+  const practiceMode = gameOptions.practice === true;
+  const practiceDodge = practiceMode && gameOptions.practiceDodge === true;
+  const survivalHardMode = gameOptions.survivalHardMode === true;
+  let practiceDodgeRate = Math.max(1, Math.min(12, Math.round(Number(gameOptions.practiceDodgeRate) || 2)));
+  let practiceDodgeSpawnTimer = 0;
+  let practiceSelectedPlayer = 0;
   const survivalMode = gameOptions.mode === 'survival';
   const soccerMode = gameOptions.mode === 'soccer';
   const payloadMode = gameOptions.mode === 'payload';
@@ -2446,7 +2468,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const botTuning = BOT_TUNING;
   const playSound = typeof gameOptions.playSound === 'function' ? gameOptions.playSound : () => {};
   const reportPauseState = typeof gameOptions.onPauseState === 'function' ? gameOptions.onPauseState : () => {};
-  const respawnMode = objectiveMode || soccerMode || soulMode;
+  const respawnMode = objectiveMode || soccerMode || soulMode || practiceMode;
   const targetWins = gameOptions.mode === 'battle'
     ? Math.max(1, Math.min(20, Math.round(Number(gameOptions.targetWins) || 8))) : 0;
   const targetGoals = soccerMode
@@ -2467,12 +2489,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   humanPlayerCount = Math.max(1, Math.min(soccerMode ? Math.min(3, teamSize * 2)
     : gameOptions.mode === 'ctf' || payloadMode ? maxLocalPlayersForTeams(2, teamSize)
     : teamMode && !objectiveMode ? teamSize : objectiveMode && teamSize === 2 ? 2 : 3, Number(humanPlayerCount) || 2));
-  botCount = gameOptions.mode === 'ctf' || payloadMode ? requiredTeamBotCount(2, teamSize, humanPlayerCount)
-    : survivalMode ? survivalBotsForWave(1, humanPlayerCount)
+  botCount = practiceMode ? 0
+    : gameOptions.mode === 'ctf' || payloadMode ? requiredTeamBotCount(2, teamSize, humanPlayerCount)
+    : survivalMode ? survivalBotsForWave(1, humanPlayerCount, survivalHardMode)
     : soccerMode ? Math.max(0, Math.min(2 * teamSize - humanPlayerCount, Number(botCount) || 0))
       : teamMode ? Math.max(0, Math.min(teamCount * teamSize - humanPlayerCount, Number(botCount) || 0))
       : Math.max(0, Math.min(MAX_BOTS, Number(botCount) || 0));
-  if (!survivalMode && !teamMode && humanPlayerCount === 1 && botCount === 0) botCount = 1;
+  if (!practiceMode && !survivalMode && !teamMode && humanPlayerCount === 1 && botCount === 0) botCount = 1;
   let playerCount = humanPlayerCount + botCount;
   const bluePaletteIndex = Math.max(0, PALETTES.findIndex((palette) => palette.name === 'Blue'));
   const largeMatchBlueBots = playerCount > 8 && !teamMode;
@@ -2485,7 +2508,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     paletteIndices = paletteIndices.map((paletteIndex, index) => index < humanPlayerCount ? paletteIndex : bluePaletteIndex);
   }
   const regularBotPaletteIndex = Math.max(0, PALETTES.findIndex((_, index) => !humanColorIndices.slice(0, humanPlayerCount).includes(index)));
-  const mapPlayerCount = survivalMode ? humanPlayerCount + MAX_SURVIVAL_BOTS : playerCount;
+  const mapPlayerCount = survivalMode
+    ? humanPlayerCount + (practiceMode ? 0 : MAX_SURVIVAL_BOTS * (survivalHardMode ? 2 : 1)) : playerCount;
   const defaultControlIds = ['wasd', 'arrows', 'mouse'];
   const assignedControlIds = Array.from({ length: humanPlayerCount }, (_, index) => (
     CONTROL_PROFILES[controlIds[index]] ? controlIds[index] : defaultControlIds[index]
@@ -2578,14 +2602,31 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         </svg>
         <span class="tanks-player-name">P${index + 1}${botLabel}</span><strong class="tanks-player-score">0</strong></div>`;
     }).join('');
+  const practiceToolsMarkup = practiceMode ? [
+    '<button class="tanks-practice-toggle" type="button" aria-expanded="false" aria-controls="tanksPracticeTools"><span aria-hidden="true">✦</span> PRACTICE</button>',
+    '<aside id="tanksPracticeTools" class="tanks-practice-tools is-hidden" aria-label="Practice tools">',
+    '<div class="tanks-practice-heading"><div><small>PRACTICE</small><strong>Training tools</strong></div><button class="tanks-practice-close" type="button" aria-label="Close practice tools">×</button></div>',
+    `<label class="tanks-practice-give-label" for="tanksPracticePlayer">GIVE POWER-UPS TO</label><select id="tanksPracticePlayer" class="tanks-practice-player">${Array.from({ length: humanPlayerCount }, (_, index) => `<option value="${index}">PLAYER ${index + 1}</option>`).join('')}</select>`,
+    '<div class="tanks-practice-power-grid">',
+    ...Object.entries(POWERS).map(([type, power]) => `<button class="tanks-practice-power" type="button" data-practice-power="${type}" style="--power-color:${power.color}" aria-label="Give ${power.label.toLowerCase()} power-up"><i>${power.symbol}</i><span>${power.label}</span></button>`),
+    '</div>',
+    `<div class="tanks-practice-dodge-control${practiceDodge ? '' : ' is-hidden'}"><label for="tanksPracticeDodgeRate">BULLETS PER SECOND <strong class="tanks-practice-dodge-value">${practiceDodgeRate}</strong></label><input id="tanksPracticeDodgeRate" type="range" min="1" max="12" step="1" value="${practiceDodgeRate}" aria-label="Practice bullets per second"><div class="tanks-practice-rate-ends"><span>1</span><span>12</span></div></div>`,
+    '<div class="tanks-practice-target-row"><span class="tanks-practice-target-count">0 targets</span><button class="tanks-practice-add-target" type="button">+ ADD TARGET</button></div>',
+    '<button class="tanks-practice-clear-targets" type="button">CLEAR TARGETS</button>',
+    '<p class="tanks-practice-status" role="status" aria-live="polite">Power-ups are added to your active queue.</p>',
+    '</aside>'
+  ].join('') : '';
   const root = document.createElement('section');
-  root.className = playerCount > 10 ? 'tanks-game has-many-players' : 'tanks-game';
+  root.className = `${playerCount > 10 ? 'tanks-game has-many-players' : 'tanks-game'}${practiceMode ? ' is-practice' : ''}`;
   root.dataset.mode = gameOptions.mode || 'battle';
+  root.dataset.practice = String(practiceMode);
+  root.dataset.practiceDodge = String(practiceDodge);
   root.dataset.humanPlayers = String(humanPlayerCount);
   root.dataset.botCount = String(botCount);
   root.innerHTML = [
     '<div class="tanks-stage">',
     '<canvas class="tanks-canvas" width="1200" height="600" role="application" aria-roledescription="tank game" aria-label="Tanks match. Use the selected controls to move and shoot. Press P or Escape to pause."></canvas>',
+    practiceToolsMarkup,
     '<div class="tanks-round-message" role="status" aria-live="polite"></div>',
     '<div class="tanks-pause-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="tanksPauseTitle" aria-describedby="tanksPauseMessage"><div class="tanks-pause-card"><span class="tanks-pause-kicker">MATCH PAUSED</span><strong id="tanksPauseTitle">Paused</strong><p id="tanksPauseMessage" class="tanks-pause-message"></p><div class="tanks-pause-actions"><button class="tanks-pause-continue" type="button">CONTINUE</button><button class="tanks-pause-menu" type="button">BACK TO HOME</button></div></div></div>',
     '<div class="tanks-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="tanksResultTitle"><div class="tanks-overlay-card">',
@@ -2617,6 +2658,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const resultButton = $('.tanks-result-button');
   const resultMenuButton = $('.tanks-result-menu-button');
   const roundMessage = $('.tanks-round-message');
+  const practiceToggle = $('.tanks-practice-toggle');
+  const practicePanel = $('.tanks-practice-tools');
+  const practicePlayerSelect = $('#tanksPracticePlayer');
+  const practiceDodgeSlider = $('#tanksPracticeDodgeRate');
   const matchClockNode = document.getElementById('otherGameClock');
   const scoreNodes = Array.from(root.querySelectorAll('.tanks-player-score'));
   const keys = new Set();
@@ -2661,6 +2706,17 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   let captureMessage = '';
   let captureMessageTimer = 0;
   let powerSpawnIn = nextPowerSpawnDelay();
+
+  function giveRandomSurvivalPower(tank) {
+    const types = Object.keys(POWERS);
+    const type = types[Math.floor(Math.random() * types.length)];
+    if (type === 'speed') {
+      tank.speedBoost = true;
+      tank.speedScale = configuredSpeedBoost;
+      tank.speedUntil = simTime + 9.5;
+    } else queuePower(tank, type);
+    tank.powerClock = simTime;
+  }
 
   function ensureMatchStats() {
     while (matchStats.length < playerCount) {
@@ -3549,6 +3605,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         spawnProtectionSeconds,
         botPaletteIndex: playerCount > 8 && !teamMode ? bluePaletteIndex : regularBotPaletteIndex,
         largeMatchBlueBots: playerCount > 8 && !teamMode, bluePaletteIndex }).map(applyMovementSettings);
+    if (survivalMode && survivalHardMode && !practiceMode) {
+      tanks.slice(humanPlayerCount).forEach(giveRandomSurvivalPower);
+    }
     resetObjectiveState();
     if (!controls.some((profile) => profile.mouse)) mouseTarget = { x: tanks[0].x, y: tanks[0].y };
     else mouseDown = false;
@@ -3587,7 +3646,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   function beginNextSurvivalWave() {
     survivalWave += 1;
-    botCount = survivalBotsForWave(survivalWave, humanPlayerCount);
+    botCount = practiceMode ? 0 : survivalBotsForWave(survivalWave, humanPlayerCount, survivalHardMode);
     playerCount = humanPlayerCount + botCount;
     ensureMatchStats();
     paletteIndices = resolvePaletteIndices(playerCount, humanPlayerCount, humanColorIndices);
@@ -3597,10 +3656,11 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function restartMatch() {
+    if (practiceMode) clearPracticeTargets();
     if (survivalMode) {
       survivalWave = 1;
       survivalKills = 0;
-      botCount = survivalBotsForWave(survivalWave, humanPlayerCount);
+      botCount = practiceMode ? 0 : survivalBotsForWave(survivalWave, humanPlayerCount, survivalHardMode);
       playerCount = humanPlayerCount + botCount;
       paletteIndices = resolvePaletteIndices(playerCount, humanPlayerCount, humanColorIndices);
       maze = createMaze(sizeName, Math.random() * 0xffffffff, mapPlayerCount, objectiveMode, false, survivalMode, soulMode);
@@ -3637,7 +3697,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const cell = soccerSpawn || previous.spawnCell;
     const replacement = applyMovementSettings(makeTank(index, cell.col, cell.row, maze, previous.paletteIndex));
     replacement.isBot = previous.isBot;
-    replacement.bot = replacement.isBot ? createBotBrain() : null;
+    replacement.practiceDummy = Boolean(previous.practiceDummy);
+    replacement.bot = replacement.isBot && !replacement.practiceDummy ? createBotBrain() : null;
     replacement.teamId = previous.teamId;
     replacement.teamIndex = previous.teamIndex;
     replacement.spawnCell = { col: cell.col, row: cell.row };
@@ -3646,11 +3707,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       : { ...previous.teamSpawnCell };
     replacement.spawnProtection = spawnProtectionSeconds;
     const center = objectiveCenter();
-    replacement.angle = Math.atan2(center.y - replacement.y, center.x - replacement.x);
+    replacement.angle = replacement.practiceDummy ? previous.angle
+      : Math.atan2(center.y - replacement.y, center.x - replacement.x);
     tanks[index] = replacement;
   }
 
-  function eliminateTank(victimIndex, cause = {}) {
+  function eliminateTank(victimIndex, cause = {}, deferOutcome = false) {
     const victim = tanks[victimIndex];
     if (!victim || victim.exploding) return;
     victim.exploding = true;
@@ -3697,6 +3759,11 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       eliminationMessageTimer = .7;
       return;
     }
+    if (deferOutcome) return;
+    resolveEliminationOutcome(victimIndex);
+  }
+
+  function resolveEliminationOutcome(victimIndex) {
     const alive = tanks.map((tank, index) => tank.exploding ? -1 : index).filter((index) => index >= 0);
     if (survivalMode) {
       const humansAlive = tanks.slice(0, humanPlayerCount).some((tank) => !tank.exploding);
@@ -3804,6 +3871,172 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     updateScore();
     intermissionWinner = winner;
     intermissionTimer = .85;
+  }
+
+  function updatePracticeTargetCount() {
+    const node = $('.tanks-practice-target-count');
+    if (node) {
+      const count = tanks.filter((tank) => tank.practiceDummy).length;
+      node.textContent = `${count} target${count === 1 ? '' : 's'}`;
+    }
+    const addButton = $('.tanks-practice-add-target');
+    if (addButton) addButton.disabled = tanks.filter((tank) => tank.practiceDummy).length >= MAX_PRACTICE_TARGETS;
+  }
+
+  function showPracticeStatus(message) {
+    const node = $('.tanks-practice-status');
+    if (node) node.textContent = message;
+  }
+
+  function setPracticePanelOpen(open) {
+    if (!practicePanel || !practiceToggle) return;
+    practicePanel.classList.toggle('is-hidden', !open);
+    practiceToggle.setAttribute('aria-expanded', String(open));
+  }
+
+  function onPracticeToggle() {
+    setPracticePanelOpen(practicePanel?.classList.contains('is-hidden') || false);
+  }
+
+  function onPracticeClose() { setPracticePanelOpen(false); }
+  function onPracticePowerClick(event) {
+    const button = event.target.closest('[data-practice-power]');
+    if (button) givePracticePower(button.dataset.practicePower);
+  }
+  function onPracticeTargetClick() { spawnPracticeTarget(); }
+  function onPracticeClearClick() { clearPracticeTargets(); }
+  function onPracticePlayerChange() {
+    practiceSelectedPlayer = Math.max(0, Math.min(humanPlayerCount - 1, Number(practicePlayerSelect?.value) || 0));
+  }
+  function onPracticeDodgeRateChange() {
+    practiceDodgeRate = Math.max(1, Math.min(12, Math.round(Number(practiceDodgeSlider?.value) || 2)));
+    const value = $('.tanks-practice-dodge-value');
+    if (value) value.textContent = String(practiceDodgeRate);
+    practiceDodgeSpawnTimer = Math.min(practiceDodgeSpawnTimer, 1 / practiceDodgeRate);
+  }
+
+  function practiceSpawnCell() {
+    const candidates = [];
+    for (let row = 1; row < maze.rows - 1; row += 1) {
+      for (let col = 1; col < maze.cols - 1; col += 1) {
+        const x = maze.left + (col + .5) * maze.cell;
+        const y = maze.top + (row + .5) * maze.cell;
+        if (collidesWithWall(x, y, maze.cell * .09, maze)) continue;
+        const separation = Math.min(...tanks.filter((tank) => !tank.exploding)
+          .map((tank) => Math.hypot(tank.x - x, tank.y - y)), Infinity);
+        candidates.push({ col, row, x, y, separation, tie: Math.random() });
+      }
+    }
+    candidates.sort((a, b) => b.separation - a.separation || a.tie - b.tie);
+    return candidates.find((cell) => cell.separation > maze.cell * 1.15)
+      || candidates.find((cell) => cell.separation > maze.cell * .8)
+      || candidates[0] || null;
+  }
+
+  function spawnPracticeTarget() {
+    if (!practiceMode) return false;
+    const targets = tanks.filter((tank) => tank.practiceDummy).length;
+    if (targets >= MAX_PRACTICE_TARGETS) {
+      showPracticeStatus(`Practice is limited to ${MAX_PRACTICE_TARGETS} targets.`);
+      return false;
+    }
+    const cell = practiceSpawnCell();
+    if (!cell) {
+      showPracticeStatus('No clear space left for another target.');
+      return false;
+    }
+    const index = tanks.length;
+    const targetOrdinal = targets;
+    const teamIndex = teamMode ? (teamCount > 1 ? 1 : 0) : survivalMode ? 1 : index;
+    const paletteIndex = teamMode
+      ? teamPaletteIndices[teamIndex] ?? regularBotPaletteIndex
+      : survivalMode ? bluePaletteIndex : (regularBotPaletteIndex + targetOrdinal) % PALETTES.length;
+    const target = applyMovementSettings(makeTank(index, cell.col, cell.row, maze, paletteIndex));
+    target.isBot = true;
+    target.practiceDummy = true;
+    target.bot = null;
+    target.teamIndex = teamIndex;
+    target.teamId = survivalMode ? 'bot-team' : teamMode ? `team-${teamIndex}` : `practice-target-${index}`;
+    target.spawnCell = { col: cell.col, row: cell.row };
+    target.teamSpawnCell = { col: cell.col, row: cell.row };
+    target.spawnProtection = 0;
+    const human = tanks.find((tank, humanIndex) => humanIndex < humanPlayerCount && !tank.exploding);
+    if (human) target.angle = Math.atan2(human.y - target.y, human.x - target.x);
+    tanks.push(target);
+    playerCount += 1;
+    paletteIndices.push(paletteIndex);
+    matchStats.push({ points: 0, kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0, payloadSeconds: 0 });
+    if (gameOptions.mode === 'ctf' && teamIndex > 0) {
+      const flag = ctfFlags.find((candidate) => candidate.teamIndex === teamIndex);
+      if (flag) {
+        flag.x = cell.x; flag.y = cell.y;
+        flag.homeX = cell.x; flag.homeY = cell.y;
+      }
+    }
+    updatePracticeTargetCount();
+    showPracticeStatus('Stationary target added.');
+    return true;
+  }
+
+  function clearPracticeTargets() {
+    if (!practiceMode) return;
+    tanks = tanks.filter((tank) => !tank.practiceDummy);
+    playerCount = tanks.length;
+    paletteIndices = paletteIndices.slice(0, playerCount);
+    matchStats = matchStats.slice(0, playerCount);
+    bullets = bullets.filter((bullet) => bullet.owner < humanPlayerCount && bullet.originalOwner < humanPlayerCount);
+    resetObjectiveState();
+    updatePracticeTargetCount();
+    showPracticeStatus('Practice targets cleared.');
+  }
+
+  function givePracticePower(type) {
+    if (!practiceMode || !Object.hasOwn(POWERS, type)) return;
+    const playerIndex = Math.max(0, Math.min(humanPlayerCount - 1, practiceSelectedPlayer));
+    const tank = tanks[playerIndex];
+    if (!tank || tank.exploding) {
+      showPracticeStatus(`Player ${playerIndex + 1} must be active to receive a power-up.`);
+      return;
+    }
+    if (type === 'speed') {
+      tank.speedBoost = true;
+      tank.speedScale = configuredSpeedBoost;
+      tank.speedUntil = simTime + 8;
+    } else if (!queuePower(tank, type)) {
+      showPracticeStatus('That player’s power-up queue is full.');
+      return;
+    }
+    tank.powerClock = simTime;
+    showPracticeStatus(`${POWERS[type].label} added to P${playerIndex + 1}.`);
+  }
+
+  function spawnPracticeDodgeBullet() {
+    const targets = tanks.slice(0, humanPlayerCount).filter((tank) => !tank.exploding);
+    if (!targets.length) return;
+    const target = targets[Math.floor(Math.random() * targets.length)];
+    let spawn = null;
+    for (let attempt = 0; attempt < 22; attempt += 1) {
+      const around = Math.random() * TAU;
+      const distance = randomBetween(Math.max(94, maze.cell * .86), Math.max(132, maze.cell * 1.55));
+      const x = Math.max(maze.left + maze.cell * .38,
+        Math.min(maze.left + maze.width - maze.cell * .38, target.x + Math.cos(around) * distance));
+      const y = Math.max(maze.top + maze.cell * .38,
+        Math.min(maze.top + maze.height - maze.cell * .38, target.y + Math.sin(around) * distance));
+      if (Math.hypot(x - target.x, y - target.y) < maze.cell * .68 || collidesWithWall(x, y, BULLET_RADIUS + 1, maze)) continue;
+      spawn = { x, y };
+      break;
+    }
+    if (!spawn) return;
+    const aimX = target.x + randomBetween(-target.radius * 2.6, target.radius * 2.6);
+    const aimY = target.y + randomBetween(-target.radius * 2.6, target.radius * 2.6);
+    const angle = Math.atan2(aimY - spawn.y, aimX - spawn.x);
+    const emitter = { ...spawn, radius: 0, movementScale: 1, speedScale: 1 };
+    const bullet = makeBullet(emitter, -1, angle, simTime, {
+      speed: BULLET_SPEED * .92, lifetime: 5.5, fadeDuration: .48
+    });
+    bullet.owner = -1;
+    bullet.originalOwner = -1;
+    bullets.push(bullet);
   }
 
   function spawnPowerup() {
@@ -4787,18 +5020,16 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function detonateRocket(bullet) {
-    addExplosion(bullet.x, bullet.y, bullet.color || '#e08d42');
-    const victim = tanks
-      .map((tank, index) => ({ tank, index, distance: Math.hypot(tank.x - bullet.x, tank.y - bullet.y) }))
-      .filter(({ tank, index, distance }) => index !== bullet.owner && index !== bullet.originalOwner && !tank.exploding
-        && !(tanks[bullet.owner]?.teamId && tank.teamId === tanks[bullet.owner].teamId) && distance < 58)
-      .sort((a, b) => a.distance - b.distance)[0];
-    if ((victim?.tank.shieldCharges || 0) > 0) {
-      consumeShield(victim.tank);
-      addShieldBreak(victim.tank);
-      return null;
+    addExplosion(bullet.x, bullet.y, bullet.color || '#e08d42', { scale: 1.35, life: .72 });
+    const hits = [];
+    for (const index of rocketBlastVictims(tanks, bullet)) {
+      const tank = tanks[index];
+      if ((tank.shieldCharges || 0) > 0) {
+        consumeShield(tank);
+        addShieldBreak(tank);
+      } else hits.push({ victim: index, owner: bullet.owner, weapon: 'rocket' });
     }
-    return victim ? { victim: victim.index, owner: bullet.owner, weapon: 'rocket' } : null;
+    return hits;
   }
 
   function emitRocketSmoke(rocket, burst = false, x = rocket.x, y = rocket.y) {
@@ -5026,7 +5257,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         if (bullet.type === 'laser') {
           bullet.hitRockets ||= [];
           bullet.hitRockets.push(rocketHit.rocket);
-          if (explosionHit) laserHits.push(explosionHit);
+          if (explosionHit?.length) laserHits.push(...explosionHit);
           if (bullet.rangeRemaining <= .01) {
             bullet.rangeExpired = true;
             bullet.vx = 0;
@@ -5040,8 +5271,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         bullet.dead = true;
         if (bullet.type === 'rocket') {
           const ownExplosionHit = detonateRocket(bullet);
-          return [explosionHit, ownExplosionHit].filter((hit, index, hits) => hit
-            && hits.findIndex((candidate) => candidate?.victim === hit.victim) === index);
+          return [...(explosionHit || []), ...ownExplosionHit].filter((hit, index, hits) =>
+            hits.findIndex((candidate) => candidate?.victim === hit.victim) === index);
         }
         return explosionHit;
       }
@@ -5185,7 +5416,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       updateParticles(dt);
       return;
     }
-    if (timedMode) {
+    if (timedMode && !practiceMode) {
       matchTimeRemaining = Math.max(0, matchTimeRemaining - dt);
       updateMatchClock();
       if (matchTimeRemaining <= 0) {
@@ -5197,10 +5428,22 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     eliminationMessageTimer = Math.max(0, eliminationMessageTimer - dt);
     captureMessageTimer = Math.max(0, captureMessageTimer - dt);
 
-    powerSpawnIn -= dt;
-    if (powerSpawnIn <= 0) {
-      if (!powerups.length) spawnPowerup();
-      powerSpawnIn = nextPowerSpawnDelay();
+    if (practiceDodge) {
+      practiceDodgeSpawnTimer -= dt;
+      const spawnInterval = 1 / practiceDodgeRate;
+      let spawned = 0;
+      while (practiceDodgeSpawnTimer <= 0 && spawned < practiceDodgeRate * 2) {
+        spawnPracticeDodgeBullet();
+        practiceDodgeSpawnTimer += spawnInterval;
+        spawned += 1;
+      }
+    }
+    if (!practiceMode) {
+      powerSpawnIn -= dt;
+      if (powerSpawnIn <= 0) {
+        if (!powerups.length) spawnPowerup();
+        powerSpawnIn = nextPowerSpawnDelay();
+      }
     }
     for (const powerup of powerups) powerup.pulse += dt * 4.2;
 
@@ -5219,6 +5462,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       matchStats[index].aliveSeconds += dt;
       tank.spawnProtection = Math.max(0, (tank.spawnProtection || 0) - dt);
       tank.powerClock = simTime;
+      if (practiceMode && tank.practiceDummy) {
+        tank.vx = 0;
+        tank.vy = 0;
+        tank.speed = 0;
+        continue;
+      }
       tank.recoil = Math.max(0, tank.recoil - dt);
       if (tank.reloadTimer > 0) {
         tank.reloadTimer = Math.max(0, tank.reloadTimer - dt);
@@ -5263,9 +5512,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       bullet.frameEndX = bullet.x;
       bullet.frameEndY = bullet.y;
       if (hit) {
-        for (const result of Array.isArray(hit) ? hit : [hit]) {
-          eliminateTank(result.victim, result);
-          if (intermissionTimer > 0 || matchOver) break;
+        const results = Array.isArray(hit) ? hit : [hit];
+        const batchOutcome = results.length > 1 && !respawnMode;
+        for (const result of results) {
+          eliminateTank(result.victim, result, batchOutcome);
+        }
+        if (batchOutcome && results.length) {
+          resolveEliminationOutcome(results[results.length - 1].victim);
         }
         if (intermissionTimer > 0 || matchOver) break;
       }
@@ -5285,6 +5538,27 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     bullets.forEach((bullet) => drawBullet(ctx, bullet));
     tanks.forEach((tank) => drawSoulFollowers(tank));
     tanks.forEach((tank) => drawTank(ctx, tank, simTime));
+    if (practiceMode) {
+      ctx.save();
+      ctx.font = `700 ${Math.max(8, maze.cell * .095)}px Consolas,monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      tanks.forEach((tank) => {
+        if (!tank.practiceDummy || tank.exploding) return;
+        const labelY = tank.y - tank.radius - Math.max(12, maze.cell * .16);
+        const label = 'TARGET';
+        const width = ctx.measureText(label).width + 12;
+        roundedRect(ctx, tank.x - width / 2, labelY - 8, width, 16, 5);
+        ctx.fillStyle = '#172635e8';
+        ctx.fill();
+        ctx.strokeStyle = '#75baffb0';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#d9edff';
+        ctx.fillText(label, tank.x, labelY);
+      });
+      ctx.restore();
+    }
     for (const flag of ctfFlags) {
       if (flag.carrier === null) continue;
       const palette = PALETTES[teamPaletteIndices[flag.teamIndex] ?? flag.teamIndex] || PALETTES[0];
@@ -5490,6 +5764,14 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   resultMenuButton.addEventListener('click', () => gameOptions.onMenu?.());
   pauseContinueButton.addEventListener('click', () => frameFailed ? restartMatch() : resumeGame());
   pauseMenuButton.addEventListener('click', () => gameOptions.onMenu?.());
+  practiceToggle?.addEventListener('click', onPracticeToggle);
+  $('.tanks-practice-close')?.addEventListener('click', onPracticeClose);
+  $('.tanks-practice-power-grid')?.addEventListener('click', onPracticePowerClick);
+  $('.tanks-practice-add-target')?.addEventListener('click', onPracticeTargetClick);
+  $('.tanks-practice-clear-targets')?.addEventListener('click', onPracticeClearClick);
+  practicePlayerSelect?.addEventListener('change', onPracticePlayerChange);
+  practiceDodgeSlider?.addEventListener('input', onPracticeDodgeRateChange);
+  updatePracticeTargetCount();
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
@@ -5517,9 +5799,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         player: tank.player, teamIndex: tank.teamIndex, isBot: tank.isBot,
         x: Math.round(tank.x), y: Math.round(tank.y), angle: Number(tank.angle.toFixed(2)),
         exploding: Boolean(tank.exploding), carryingFlag: Boolean(tank.carryingFlag),
+        practiceDummy: Boolean(tank.practiceDummy), power: tank.power || null,
+        queuedPowers: (tank.powerQueue || []).map((power) => power.type),
         targetKind: tank.bot?.targetKind || null, targetPoint: tank.bot?.targetPoint || null,
         targetPlayer: tank.bot?.targetPlayer ?? null
       })),
+      bulletCount: bullets.filter((bullet) => !bullet.dead).length,
       flags: ctfFlags.map((flag) => ({ teamIndex: flag.teamIndex, carrier: flag.carrier,
         x: Math.round(flag.x), y: Math.round(flag.y), homeX: Math.round(flag.homeX), homeY: Math.round(flag.homeY) }))
     }),
@@ -5537,6 +5822,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       canvas.removeEventListener('pointercancel', onPointerUp);
       canvas.removeEventListener('contextlost', onCanvasContextLost);
       canvas.removeEventListener('contextrestored', onCanvasContextRestored);
+      practiceToggle?.removeEventListener('click', onPracticeToggle);
+      $('.tanks-practice-close')?.removeEventListener('click', onPracticeClose);
+      $('.tanks-practice-power-grid')?.removeEventListener('click', onPracticePowerClick);
+      $('.tanks-practice-add-target')?.removeEventListener('click', onPracticeTargetClick);
+      $('.tanks-practice-clear-targets')?.removeEventListener('click', onPracticeClearClick);
+      practicePlayerSelect?.removeEventListener('change', onPracticePlayerChange);
+      practiceDodgeSlider?.removeEventListener('input', onPracticeDodgeRateChange);
       keys.clear();
     }
   };

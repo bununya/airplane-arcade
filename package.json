@@ -1,7 +1,7 @@
 {
   "name": "tanks-local-game",
-  "version": "2.2.9",
-  "description": "A local Windows tank game with Battle, Survival, Gladiator, Flag Capture, Soul Hunter, and Payload modes.",
+  "version": "2.3.0",
+  "description": "A local Windows tank game with Battle, Survival, Gladiator, Flag Capture, Soul Hunter, Payload, and Practice modes.",
   "main": "main.js",
   "author": "Bununya",
   "license": "MIT",

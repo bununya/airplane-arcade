@@ -183,6 +183,62 @@ app.whenReady().then(async () => {
 
     for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soul', 'payload']) await startMode(mode);
 
+    for (const [players, expectedBots] of [[1, 4], [2, 4], [3, 6]]) {
+      await evaluate(`
+        document.querySelector('[data-game="survival"]').click();
+        document.querySelector('[data-count="${players}"]').click();
+        document.querySelector('[data-survival-difficulty="hard"]').click();
+        document.getElementById('startButton').click();
+      `);
+      await waitFor("document.querySelector('.tanks-game[data-mode=\"survival\"]')");
+      assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.humanPlayers"), String(players),
+        `Hard Survival supports ${players} local player${players === 1 ? '' : 's'}`);
+      assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), String(expectedBots),
+        `Hard Survival starts ${players} player${players === 1 ? '' : 's'} with twice the normal bot count`);
+      await evaluate("document.getElementById('otherBack').click()");
+      await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+    }
+
+    await evaluate(`
+      document.querySelector('[data-game="practice"]').click();
+      document.querySelector('[data-practice-mode="battle"]').click();
+      document.querySelector('[data-count="1"]').click();
+      document.getElementById('startButton').click();
+    `);
+    await waitFor("document.querySelector('.tanks-game[data-practice=\"true\"]')");
+    assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), '0',
+      'Practice starts without bots');
+    await evaluate(`
+      document.querySelector('.tanks-practice-toggle').click();
+      document.querySelector('[data-practice-power="railgun"]').click();
+      document.querySelector('.tanks-practice-add-target').click();
+    `);
+    const practiceSnapshot = await evaluate('window.tanksCollection.getRuntimeSnapshot()');
+    assert.equal(practiceSnapshot.tanks.filter(tank => tank.practiceDummy).length, 1,
+      'Practice adds a stationary target tank');
+    assert.equal(practiceSnapshot.tanks[0].power, 'railgun',
+      'Practice grants a selected power-up to the local player');
+    await evaluate("document.querySelector('.tanks-practice-clear-targets').click()");
+    assert.equal((await evaluate('window.tanksCollection.getRuntimeSnapshot()')).tanks.length, 1,
+      'Practice can clear its target tanks');
+    await evaluate("document.getElementById('otherBack').click()");
+    await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+
+    await evaluate(`
+      document.querySelector('[data-game="practice"]').click();
+      document.querySelector('[data-practice-mode="dodge"]').click();
+      const rate = document.getElementById('practiceDodgeRate');
+      rate.value = '4';
+      rate.dispatchEvent(new Event('input', { bubbles: true }));
+      document.getElementById('startButton').click();
+    `);
+    await waitFor("document.querySelector('.tanks-game[data-practice-dodge=\"true\"]')");
+    await waitFor("window.tanksCollection.getRuntimeSnapshot().bulletCount > 0", 6000);
+    assert.equal(await evaluate("document.querySelector('.tanks-practice-dodge-control').classList.contains('is-hidden')"), false,
+      'Bullet Dodge exposes the in-game spawn-rate control');
+    await evaluate("document.getElementById('otherBack').click()");
+    await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+
     await evaluate(`
       document.querySelector('[data-game="ctf"]').click();
       document.querySelector('[data-count="1"]').click();
@@ -256,7 +312,7 @@ app.whenReady().then(async () => {
       assert.deepEqual(gameState.errors, [], 'no renderer exceptions during play');
       if (failures.length) throw new Error(failures.join('\n'));
     }
-    console.log(`Electron gameplay soak passed: all modes, pause/settings persistence, and ${soakSeconds}s with 24 bots.`);
+    console.log(`Electron gameplay soak passed: all modes, Practice, Hard Survival, pause/settings persistence, and ${soakSeconds}s with 24 bots.`);
   } catch (error) {
     failures.push(error.stack || String(error));
   } finally {

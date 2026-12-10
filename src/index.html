@@ -22,6 +22,7 @@
         <button type="button" class="game-mode-tab" data-game="ctf" aria-pressed="false">FLAG CAPTURE</button>
         <button type="button" class="game-mode-tab" data-game="soul" aria-pressed="false">SOUL HUNTER</button>
         <button type="button" class="game-mode-tab" data-game="payload" aria-pressed="false">PAYLOAD</button>
+        <button type="button" class="game-mode-tab" data-game="practice" aria-pressed="false">PRACTICE</button>
       </nav>
       <button id="soundSetup" class="sound-button" type="button" aria-label="Mute sound" aria-pressed="false" title="Mute sound">♫</button>
       <button id="settingsNav" class="settings-nav-button" type="button" aria-label="Open settings" title="Settings"><span aria-hidden="true">⚙</span></button>
@@ -40,6 +41,29 @@
           <span id="modeEyebrow" class="setting-title">BATTLE</span>
           <span id="modeDescription">Play free-for-all or team battles with friends and bots.</span>
           <div id="survivalRecord" class="survival-record is-hidden" aria-label="Survival high score"></div>
+          <div id="practiceModeOptions" class="practice-mode-options is-hidden" role="group" aria-label="Choose practice scenario">
+            <button type="button" class="practice-mode-button selected" data-practice-mode="battle" aria-pressed="true">BATTLE</button>
+            <button type="button" class="practice-mode-button" data-practice-mode="survival" aria-pressed="false">SURVIVAL</button>
+            <button type="button" class="practice-mode-button" data-practice-mode="hill" aria-pressed="false">GLADIATOR</button>
+            <button type="button" class="practice-mode-button" data-practice-mode="ctf" aria-pressed="false">FLAG CAPTURE</button>
+            <button type="button" class="practice-mode-button" data-practice-mode="soul" aria-pressed="false">SOUL HUNTER</button>
+            <button type="button" class="practice-mode-button" data-practice-mode="payload" aria-pressed="false">PAYLOAD</button>
+            <button type="button" class="practice-mode-button" data-practice-mode="dodge" aria-pressed="false">BULLET DODGE</button>
+          </div>
+          <div id="practiceDodgeSetting" class="practice-dodge-setting is-hidden">
+            <label class="audio-volume-label" for="practiceDodgeRate">BULLETS PER SECOND <strong id="practiceDodgeRateValue">2</strong></label>
+            <input id="practiceDodgeRate" type="range" min="1" max="12" step="1" value="2" aria-label="Practice bullets per second">
+            <div class="range-ends"><span>1 / SEC</span><span>12 / SEC</span></div>
+          </div>
+        </div>
+
+        <div id="survivalDifficultySetting" class="setting-block survival-difficulty-setting is-hidden">
+          <span class="setting-title">SURVIVAL</span>
+          <div class="survival-difficulty-options" role="group" aria-label="Choose survival difficulty">
+            <button type="button" class="survival-difficulty-button selected" data-survival-difficulty="normal" aria-pressed="true">NORMAL</button>
+            <button type="button" class="survival-difficulty-button" data-survival-difficulty="hard" aria-pressed="false">HARD</button>
+          </div>
+          <p id="survivalDifficultyHint" class="team-mode-hint">Face harder waves each round.</p>
         </div>
 
         <div id="modeFormatSetting" class="setting-block mode-format-setting">

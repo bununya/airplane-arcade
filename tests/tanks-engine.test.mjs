@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{[^}]+\};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, rocketBlastVictims, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -417,6 +417,26 @@ test('survival wave counts follow the configured human team size and cap safely'
   assert.equal(engine.survivalBotsForWave(1, 2), 2);
   assert.equal(engine.survivalBotsForWave(2, 2), 4);
   assert.equal(engine.survivalBotsForWave(20, 3), 24);
+});
+
+test('Hard Survival doubles solo, duo, and trio waves, up to 48 bots', () => {
+  assert.equal(engine.survivalBotsForWave(1, 1, true), 4);
+  assert.equal(engine.survivalBotsForWave(1, 2, true), 4);
+  assert.equal(engine.survivalBotsForWave(1, 3, true), 6);
+  assert.equal(engine.survivalBotsForWave(20, 3, true), 48);
+});
+
+test('rocket blasts hit nearby enemies but spare the shooter and their teammates', () => {
+  const tanks = [
+    { x: 0, y: 0, radius: 10, teamId: 'red' },
+    { x: 35, y: 0, radius: 10, teamId: 'red' },
+    { x: 50, y: 0, radius: 10, teamId: 'blue' },
+    { x: 80, y: 0, radius: 10, teamId: 'green' },
+    { x: 90, y: 0, radius: 10, teamId: 'purple' },
+    { x: 5, y: 0, radius: 10, teamId: 'yellow', exploding: true }
+  ];
+  const rocket = { x: 0, y: 0, owner: 0, originalOwner: 0 };
+  assert.deepEqual(engine.rocketBlastVictims(tanks, rocket), [2, 3]);
 });
 
 test('swept projectile collision detects outer walls before a bullet exits the map', () => {

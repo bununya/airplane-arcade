@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.0
+
+- Added Practice mode for Battle, Survival, Gladiator, Flag Capture, Soul Hunter, and Payload, with no bots unless the player adds stationary targets in the match.
+- Added a Practice panel for granting power-ups, adding up to 12 stationary targets, and clearing targets.
+- Added Bullet Dodge practice, with aimed shots spawning near the local players and a configurable rate from 1 to 12 bullets per second.
+- Added Hard Survival for Solo, Duos, and Trios. Each wave has twice the usual bot count and each bot receives a random power-up; Hard waves can reach 48 bots.
+- Made rocket detonations damage every nearby opponent on wall or tank impact, while protecting the shooter and teammates; shields still absorb one blast.
+- Added regression checks for rocket splash targets and Hard Survival counts, plus Electron soak coverage for Practice and all three Hard Survival team sizes.
+
 ## 2.2.9
 
 - Made rockets take two enemy projectile hits to destroy: the first hit adds a smoke trail, and the second explodes the rocket.
