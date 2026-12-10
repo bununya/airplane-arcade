@@ -109,14 +109,16 @@ function updateSoundButtons() {
     button.classList.toggle('muted', muted);
     button.setAttribute('aria-pressed', String(muted));
     button.setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute sound');
-    button.title = muted ? 'Turn sound on' : 'Mute sound';
+    button.title = muted ? 'Turn sound on (M)' : 'Mute sound (M)';
   });
   $('soundSettingsToggle').textContent = muted ? 'SOUND OFF' : 'SOUND ON';
   $('soundSettingsToggle').setAttribute('aria-pressed', String(muted));
 }
 
 function toggleSound() {
-  soundManager.setMuted(!soundManager.muted);
+  const muted = soundManager.muted || soundManager.volume === 0;
+  if (muted && soundManager.volume === 0) soundManager.setVolume(.45);
+  soundManager.setMuted(!muted);
   updateSoundButtons();
   savePreferences();
 }
@@ -449,6 +451,8 @@ function returnToSetup() {
   $('settingsScreen').classList.add('is-hidden');
   $('otherPause').textContent = 'PAUSE';
   $('otherPause').setAttribute('aria-pressed', 'false');
+  $('otherPause').setAttribute('aria-label', 'Pause match (P)');
+  $('otherPause').title = 'Pause match (P)';
   window.tanks?.setFullscreen(false);
   previewMapSeed = (Math.random() * 0xffffffff) >>> 0 || 1;
   drawTanksSetupPreview();
@@ -482,11 +486,15 @@ function startCurrent() {
       onPauseState: (paused) => {
         $('otherPause').textContent = paused ? 'RESUME' : 'PAUSE';
         $('otherPause').setAttribute('aria-pressed', String(paused));
+        $('otherPause').setAttribute('aria-label', paused ? 'Resume match (P)' : 'Pause match (P)');
+        $('otherPause').title = paused ? 'Resume match (P)' : 'Pause match (P)';
         if (!paused && document.hasFocus()) $('otherPause').focus();
       }, onMenu: returnToSetup });
   window.tanks?.setFullscreen(true);
   $('otherPause').textContent = 'PAUSE';
   $('otherPause').setAttribute('aria-pressed', 'false');
+  $('otherPause').setAttribute('aria-label', 'Pause match (P)');
+  $('otherPause').title = 'Pause match (P)';
   return true;
 }
 
@@ -749,6 +757,21 @@ Array.from($('tanksSettings').querySelectorAll('[data-player-control]')).forEach
 refreshSetup();
 updateSoundButtons();
 window.addEventListener('keydown', (event) => {
+  const typing = event.target instanceof HTMLElement
+    && event.target.closest('input, select, textarea, [contenteditable="true"]');
+  if (activeMode && !typing && !event.repeat) {
+    const shortcut = event.key.toLowerCase();
+    if (shortcut === 'p') {
+      event.preventDefault();
+      activeGame?.togglePause?.();
+      return;
+    }
+    if (shortcut === 'm') {
+      event.preventDefault();
+      toggleSound();
+      return;
+    }
+  }
   if (event.key === 'Escape' && !activeMode && !$('settingsScreen').classList.contains('is-hidden')) {
     event.preventDefault();
     showSetupSettings(false);

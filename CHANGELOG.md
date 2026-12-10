@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.6
+
+- Added P to pause or resume a match and M to mute or restore sound.
+- Made the mute toggle restore sound at a comfortable level when saved volume is zero.
+- Added shortcut hints to the pause and sound controls' accessible labels and tooltips.
+
 ## 2.2.5
 
 - Enlarged the square Gladiator capture zone by 20% in each direction.

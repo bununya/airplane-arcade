@@ -49,10 +49,17 @@ async function startMode(mode) {
       'Payload progress starts at the midpoint');
   }
   await pause(3200);
+  const soundBeforeShortcut = await evaluate("document.getElementById('otherMute').getAttribute('aria-pressed')");
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))");
+  await waitFor(`document.getElementById('otherMute').getAttribute('aria-pressed') !== ${JSON.stringify(soundBeforeShortcut)}`);
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))");
+  await waitFor(`document.getElementById('otherMute').getAttribute('aria-pressed') === ${JSON.stringify(soundBeforeShortcut)}`);
   const pausedLabel = await evaluate("document.getElementById('otherPause').textContent");
   assert.equal(pausedLabel, 'PAUSE', `${mode}: pause button starts in its ready state`);
-  await evaluate("document.getElementById('otherPause').click()");
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }))");
   await waitFor("document.getElementById('otherPause').textContent === 'RESUME'");
+  assert.equal(await evaluate("document.getElementById('otherPause').getAttribute('aria-label')"), 'Resume match',
+    `${mode}: pause shortcut updates the accessible action`);
   const pauseChoices = await evaluate(`({
     visible: !document.querySelector('.tanks-pause-overlay').classList.contains('is-hidden'),
     continue: document.querySelector('.tanks-pause-continue').textContent,
