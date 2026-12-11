@@ -54,8 +54,17 @@ async function startMode(mode) {
   await evaluate("document.querySelector('.tanks-canvas').focus({ preventScroll: true })");
   assert.equal(await evaluate("document.activeElement.classList.contains('tanks-canvas')"), true,
     `${mode}: arena canvas can receive keyboard focus`);
-  assert.equal(await evaluate("getComputedStyle(document.querySelector('.tanks-canvas')).outlineWidth"), '1px',
-    `${mode}: focused gameplay canvas keeps a subtle focus cue around the arena`);
+  const canvasFocusCue = await evaluate(`(() => {
+    const canvas = document.querySelector('.tanks-canvas');
+    const style = getComputedStyle(canvas);
+    const rules = Array.from(document.styleSheets).flatMap(sheet => {
+      try { return Array.from(sheet.cssRules); } catch { return []; }
+    }).filter(rule => rule.selectorText?.includes('tanks-canvas:focus')).map(rule => ({ selector: rule.selectorText, css: rule.style.cssText }));
+    return { width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor,
+      active: document.activeElement === canvas, tabIndex: canvas.tabIndex, rules };
+  })()`);
+  assert.equal(canvasFocusCue.width, '1px',
+    `${mode}: focused gameplay canvas keeps a subtle focus cue around the arena (${JSON.stringify(canvasFocusCue)})`);
   const renderScale = await evaluate(`({
     ratio: Number(document.querySelector('.tanks-canvas').dataset.pixelRatio),
     width: document.querySelector('.tanks-canvas').width,
