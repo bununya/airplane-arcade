@@ -61,10 +61,16 @@ async function startMode(mode) {
       try { return Array.from(sheet.cssRules); } catch { return []; }
     }).filter(rule => rule.selectorText?.includes('tanks-canvas:focus')).map(rule => ({ selector: rule.selectorText, css: rule.style.cssText }));
     return { width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor,
+      forcedColors: matchMedia('(forced-colors: active)').matches,
       active: document.activeElement === canvas, tabIndex: canvas.tabIndex, rules };
   })()`);
-  assert.equal(canvasFocusCue.width, '1px',
-    `${mode}: focused gameplay canvas keeps a subtle focus cue around the arena (${JSON.stringify(canvasFocusCue)})`);
+  if (canvasFocusCue.forcedColors) {
+    assert.notEqual(canvasFocusCue.style, 'none',
+      `${mode}: Windows high-contrast mode keeps its native focus cue (${JSON.stringify(canvasFocusCue)})`);
+  } else {
+    assert.equal(canvasFocusCue.width, '1px',
+      `${mode}: focused gameplay canvas keeps a subtle focus cue around the arena (${JSON.stringify(canvasFocusCue)})`);
+  }
   const renderScale = await evaluate(`({
     ratio: Number(document.querySelector('.tanks-canvas').dataset.pixelRatio),
     width: document.querySelector('.tanks-canvas').width,
