@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.1
+
+- Kept matches paused when the player had paused them before switching away from the window; returning restores focus to Continue, while focus-loss pauses still resume automatically.
+- Let native fullscreen startup settle before pausing on blur, while still pausing if the window remains unfocused and cancelling the pending pause if focus returns.
+- Kept teammate colors matched while automatically separating player colors when switching back to free-for-all.
+- Replaced the bright blue playfield frame with a subtle slate focus cue, keeping keyboard focus visible on the game and controls.
+- Added regressions for startup blur, manual-pause focus, mode-based colors, and the subtle game-canvas focus cue; completed 90-second solo Flag Capture and 180-second 24-bot Battle soaks.
+
 ## 2.4.0
 
 - Unified the setup, settings, pause, and results screens around a cleaner charcoal-and-blue visual style with more consistent buttons, selected states, and focus cues.

@@ -85,11 +85,8 @@ for (let index = 0; index < selectedTanksPlayerCount; index += 1) {
   if (selectedControlIds.slice(0, index).includes(selectedControlIds[index])) {
     selectedControlIds[index] = defaultControlIds.find((value) => !selectedControlIds.slice(0, index).includes(value));
   }
-  if (selectedTankColors.slice(0, index).includes(selectedTankColors[index])
-    && !(Number(storedPreferences.battleTeamSize) > 0 && Math.floor(index / Number(storedPreferences.battleTeamSize)) === 0)) {
-    selectedTankColors[index] = (selectedTankColors[index] + index + 1) % PALETTES.length;
-  }
 }
+normalizeHumanColors();
 const soundManager = createSoundManager({
   volume: storedPreferences.soundVolume === undefined ? .7 : Number(storedPreferences.soundVolume),
   muted: Boolean(storedPreferences.soundMuted)
@@ -408,7 +405,26 @@ function humansShareTeam(playerA, playerB) {
   return usesTeams() && teamIndexForPlayer(playerA) === teamIndexForPlayer(playerB);
 }
 
+function normalizeHumanColors() {
+  const used = new Set();
+  const teamColors = new Map();
+  for (let player = 0; player < selectedTanksPlayerCount; player += 1) {
+    const team = usesTeams() ? teamIndexForPlayer(player) : player;
+    if (teamColors.has(team)) {
+      selectedTankColors[player] = teamColors.get(team);
+      continue;
+    }
+    let color = Math.max(0, Math.min(PALETTES.length - 1, Number(selectedTankColors[player]) || 0));
+    if (used.has(color)) color = PALETTES.findIndex((_, index) => !used.has(index));
+    if (color < 0) color = player % PALETTES.length;
+    selectedTankColors[player] = color;
+    teamColors.set(team, color);
+    used.add(color);
+  }
+}
+
 function refreshColorPickers() {
+  normalizeHumanColors();
   $('tanksSettings').querySelectorAll('[data-player-color]').forEach((picker) => {
     const playerIndex = Number(picker.dataset.playerColor);
     if (!picker.dataset.optionsReady) {
@@ -568,7 +584,9 @@ function startCurrent() {
   $('otherGameTitle').textContent = practice
     ? `PRACTICE · ${practiceModeNames[selectedPracticeMode]}` : modeNames[mode];
   $('otherGameMount').replaceChildren();
-  const fullscreenTransitionUntil = Date.now() + 1200;
+  // Native fullscreen can complete after its initial blur, especially on macOS.
+  // Keep that transition from being mistaken for the player leaving the match.
+  const fullscreenTransitionUntil = Date.now() + 2600;
   activeGame = startTanksGame($('otherGameMount'), 'tiny', selectedTanksPlayerCount,
     selectedControlIds, selectedBotCount, selectedTankColors,
     { mode, practice, practiceDodge, practiceDodgeRate, survivalHardMode: survivalDifficulty === 'hard',
@@ -578,7 +596,7 @@ function startCurrent() {
       reloadSeconds: bulletReloadSeconds, shotCooldownEnabled, tankColoredBullets,
       respawnDelaySeconds, spawnProtectionSeconds,
       tankSpeedPercent, flagCarrierSpeedPercent, speedBoostPercent, payloadSpeedPercent, soulWeightPercent,
-      ignoreFullscreenTransitionBlur: () => Date.now() < fullscreenTransitionUntil,
+      fullscreenTransitionBlurDelay: () => Math.max(0, fullscreenTransitionUntil - Date.now()),
       playSound: (kind) => soundManager.play(kind),
       onPauseState: (paused) => {
         $('otherPause').textContent = paused ? 'RESUME' : 'PAUSE';

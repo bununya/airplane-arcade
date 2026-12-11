@@ -30,8 +30,29 @@ async function startMode(mode) {
   await evaluate(`document.querySelector('[data-game="${mode}"]').click()`);
   await evaluate(`document.getElementById('startButton').click()`);
   await waitFor("document.querySelector('.tanks-canvas') && !document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+  await evaluate("window.dispatchEvent(new Event('blur'))");
+  assert.equal(await evaluate("document.getElementById('otherPause').textContent"), 'PAUSE',
+    `${mode}: fullscreen startup blur does not pause a newly opened match`);
+  await evaluate("window.dispatchEvent(new Event('focus'))");
+  if (mode === 'battle') {
+    await evaluate("Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => false }); window.dispatchEvent(new Event('blur'))");
+    await pause(2700);
+    assert.equal(await evaluate("document.getElementById('otherPause').textContent"), 'RESUME',
+      'a real focus loss during fullscreen startup pauses after the transition grace ends');
+    await evaluate("delete document.hasFocus; window.dispatchEvent(new Event('focus'))");
+    await waitFor("document.getElementById('otherPause').textContent === 'PAUSE'");
+  } else if (mode === 'survival') {
+    await evaluate("Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => false }); window.dispatchEvent(new Event('blur'))");
+    await pause(100);
+    await evaluate("delete document.hasFocus; window.dispatchEvent(new Event('focus'))");
+    await pause(2700);
+    assert.equal(await evaluate("document.getElementById('otherPause').textContent"), 'PAUSE',
+      'regaining focus during fullscreen startup cancels its pending pause');
+  }
   assert.ok(await evaluate("document.querySelector('.tanks-canvas').getAttribute('aria-label').includes('Press P')"),
     `${mode}: accessible canvas hint mentions the pause shortcut`);
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.tanks-canvas')).outlineWidth"), '1px',
+    `${mode}: focused gameplay canvas keeps a subtle focus cue around the arena`);
   const renderScale = await evaluate(`({
     ratio: Number(document.querySelector('.tanks-canvas').dataset.pixelRatio),
     width: document.querySelector('.tanks-canvas').width,
@@ -70,6 +91,8 @@ async function startMode(mode) {
       'Payload progress starts at the midpoint');
   }
   await pause(3200);
+  windowRef.focus();
+  await waitFor("document.getElementById('otherPause').textContent === 'PAUSE'");
   await evaluate("document.getElementById('soundVolume').value = '0'; document.getElementById('soundVolume').dispatchEvent(new Event('input', { bubbles: true }))");
   const soundBeforeShortcut = await evaluate("document.getElementById('otherMute').getAttribute('aria-pressed')");
   await evaluate("document.getElementById('otherMute').dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))");
@@ -100,6 +123,11 @@ async function startMode(mode) {
   assert.equal(pauseChoices.hudInert, true, `${mode}: the paused score HUD is inert`);
   assert.equal(pauseChoices.pauseInert, false, `${mode}: the active pause dialog remains usable`);
   assert.equal(pauseChoices.resultInert, true, `${mode}: the hidden results dialog stays inert while paused`);
+  await evaluate("window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))");
+  assert.equal(await evaluate("document.getElementById('otherPause').textContent"), 'RESUME',
+    `${mode}: returning to the window does not resume a manually paused match`);
+  assert.equal(await evaluate("document.activeElement.classList.contains('tanks-pause-continue')"), true,
+    `${mode}: returning to a manually paused match restores focus to Continue`);
   await evaluate(`
     (() => {
       const menuButton = document.querySelector('.tanks-pause-menu');
@@ -227,6 +255,16 @@ app.whenReady().then(async () => {
     await evaluate("window.tanksCollection.returnToSetup()");
     await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
     await evaluate(`
+      document.querySelector('[data-count="2"]').click();
+      document.querySelector('[data-team-size="2"]').click();
+      const firstColor = document.querySelector('[data-player-color="0"]');
+      firstColor.value = '3';
+      firstColor.dispatchEvent(new Event('change', { bubbles: true }));
+      const teammateColors = Array.from(document.querySelectorAll('[data-player-color]')).slice(0, 2).map(select => select.value);
+      if (teammateColors[0] !== teammateColors[1]) throw new Error('teammates should share their team color');
+      document.querySelector('[data-team-size="0"]').click();
+      const freeForAllColors = Array.from(document.querySelectorAll('[data-player-color]')).slice(0, 2).map(select => select.value);
+      if (freeForAllColors[0] === freeForAllColors[1]) throw new Error('free-for-all players should have distinct colors');
       document.querySelector('[data-count="1"]').click();
       const volume = document.getElementById('soundVolume');
       volume.value = '42';

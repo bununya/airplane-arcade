@@ -2715,6 +2715,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   let frameId = 0;
   let destroyed = false;
   let isGamePaused = false;
+  let pauseReason = null;
+  let transitionBlurTimer = 0;
   let frameFailed = false;
   let canvasContextLost = false;
   let lastRoundMessage = null;
@@ -3674,6 +3676,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     pauseMessage.textContent = '';
     pauseContinueButton.textContent = 'CONTINUE';
     isGamePaused = false;
+    pauseReason = null;
     setModalBackground(null);
     reportPauseState(false);
     lastFrame = 0;
@@ -5780,9 +5783,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       if (document.hasFocus()) pauseContinueButton.focus();
     }
   }
-  function pauseGame() {
+  function pauseGame(reason = 'manual') {
     if (destroyed || frameFailed || matchOver || isGamePaused) return;
+    window.clearTimeout(transitionBlurTimer);
+    transitionBlurTimer = 0;
     isGamePaused = true;
+    pauseReason = reason;
     cancelAnimationFrame(frameId);
     frameId = 0;
     keys.clear();
@@ -5793,9 +5799,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     reportPauseState(true);
     if (document.hasFocus()) pauseContinueButton.focus();
   }
-  function resumeGame() {
+  function resumeGame(automatic = false) {
     if (destroyed || frameFailed || document.hidden || !isGamePaused) return;
+    if (automatic && pauseReason !== 'focus') return;
+    window.clearTimeout(transitionBlurTimer);
+    transitionBlurTimer = 0;
     isGamePaused = false;
+    pauseReason = null;
     keys.clear();
     mouseDown = false;
     lastFrame = 0;
@@ -5813,17 +5823,31 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     return isGamePaused;
   }
   function onBlur() {
-    if (gameOptions.ignoreFullscreenTransitionBlur?.()) return;
-    pauseGame();
+    const transitionDelay = Number(gameOptions.fullscreenTransitionBlurDelay?.()) || 0;
+    if (transitionDelay > 0) {
+      window.clearTimeout(transitionBlurTimer);
+      transitionBlurTimer = window.setTimeout(() => {
+        transitionBlurTimer = 0;
+        if (document.hidden || !document.hasFocus()) pauseGame('focus');
+      }, transitionDelay);
+      return;
+    }
+    pauseGame('focus');
   }
   function onFocus() {
+    window.clearTimeout(transitionBlurTimer);
+    transitionBlurTimer = 0;
     if (!overlay.classList.contains('is-hidden')) {
       resultButton.focus({ preventScroll: true });
       return;
     }
-    resumeGame();
+    if (frameFailed || (isGamePaused && pauseReason === 'manual')) {
+      (pauseContinueButton.disabled ? pauseMenuButton : pauseContinueButton).focus({ preventScroll: true });
+      return;
+    }
+    resumeGame(true);
   }
-  function onVisibilityChange() { if (document.hidden) pauseGame(); else resumeGame(); }
+  function onVisibilityChange() { if (document.hidden) pauseGame('focus'); else resumeGame(true); }
   function trapDialogTab(event) {
     if (event.key !== 'Tab') return;
     const dialog = overlay.classList.contains('is-hidden')
@@ -5901,6 +5925,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     destroy() {
       destroyed = true;
       cancelAnimationFrame(frameId);
+      window.clearTimeout(transitionBlurTimer);
+      transitionBlurTimer = 0;
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keydown', trapDialogTab, true);
       window.removeEventListener('keyup', onKeyUp);

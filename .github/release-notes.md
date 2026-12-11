@@ -1,9 +1,9 @@
-Tanks 2.4.0 polishes the whole game and makes matches easier to set up and follow.
+Tanks 2.4.1 makes focus and color behavior more predictable and cleans up the playfield while keeping keyboard controls accessible.
 
-- The setup and match screens share a cleaner charcoal-and-blue look, with better layouts in small windows and sharper high-DPI map previews.
-- Results are easier to read in large matches, clearly identify players and bots, and show one clear restart action.
-- Pause, results, and display-recovery dialogs now keep keyboard and screen-reader focus where it belongs.
-- Settings show the installed version and give clear update progress, download details, and a ready-to-restart state.
-- Survival and respawn callouts identify the tank that was eliminated.
+- A deliberate pause stays paused when you switch away and return, and keyboard focus returns to its Continue button. The game still resumes automatically after a pause caused by leaving the window.
+- Fullscreen startup blur is allowed to settle; the match pauses if the window stays unfocused and cancels the pause if focus returns during the transition.
+- Player colors now stay unique in free-for-all and matched between teammates.
+- The playfield uses a subtle slate focus cue instead of a bright blue frame; controls keep their keyboard focus cues.
+- Added regressions and completed a 90-second solo Flag Capture run plus a 180-second 24-bot match soak.
 
-The Windows x64 installer checks for stable updates automatically. View the version and download progress in Settings, then restart when you’re ready to install.
+The Windows x64 installer checks for stable updates automatically. View the version and download progress in Settings, then restart when you’re ready to install it.
