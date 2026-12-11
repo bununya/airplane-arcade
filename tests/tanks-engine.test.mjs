@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{[^}]+\};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, resultWinnerLabel, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, rocketBlastVictims, markRocketDestroyed, rocketAimPoint, ROCKET_TURN_RATE, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, resultWinnerLabel, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, survivalFacingAngle, SOLO_SHOOT_KEY_CODES, rocketBlastVictims, markRocketDestroyed, rocketAimPoint, ROCKET_TURN_RATE, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -420,6 +420,14 @@ test('survival wave counts follow the configured human team size and cap safely'
   assert.equal(engine.survivalBotsForWave(1, 2), 2);
   assert.equal(engine.survivalBotsForWave(2, 2), 4);
   assert.equal(engine.survivalBotsForWave(20, 3), 24);
+});
+
+test('Survival spawns face the opposing team and solo players get alternate fire keys', () => {
+  const humanFacing = engine.survivalFacingAngle(20, 50, [{ x: 220, y: 40 }, { x: 220, y: 60 }]);
+  const botFacing = engine.survivalFacingAngle(220, 50, [{ x: 20, y: 50 }]);
+  assert.ok(Math.abs(humanFacing) < .001, 'human spawn faces the bot group');
+  assert.ok(Math.abs(Math.abs(botFacing) - Math.PI) < .001, 'bot spawn faces the human group');
+  assert.deepEqual([...engine.SOLO_SHOOT_KEY_CODES].sort(), ['Enter', 'ShiftLeft', 'ShiftRight', 'Space'].sort());
 });
 
 test('Hard Survival doubles solo, duo, and trio waves, up to 48 bots', () => {

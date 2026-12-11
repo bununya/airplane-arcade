@@ -247,6 +247,7 @@ const CONTROL_PROFILES = {
 const SUPPORTED_KEY_CODES = new Set(Object.values(CONTROL_PROFILES).flatMap((profile) => [
   profile.forward, profile.backward, profile.left, profile.right, ...profile.shoot
 ].filter(Boolean)));
+const SOLO_SHOOT_KEY_CODES = new Set(['Space', 'ShiftLeft', 'ShiftRight', 'Enter']);
 
 const MAZE_DIRECTIONS = [
   { dc: 0, dr: -1, wall: 'top' },
@@ -1404,6 +1405,15 @@ function createTanks(maze, playerCount = 2, humanPlayerCount = playerCount, huma
     }
     if (options.soccerMode) tank.angle = Math.atan2(maze.top + maze.height / 2 - tank.y, maze.left + maze.width / 2 - tank.x);
     if (options.payloadMode) tank.angle = Math.atan2(maze.top + maze.height / 2 - tank.y, maze.left + maze.width / 2 - tank.x);
+    if (options.survival) {
+      const opposingSpawns = player < humanPlayerCount
+        ? spawns.slice(humanPlayerCount, playerCount) : spawns.slice(0, humanPlayerCount);
+      const opponents = opposingSpawns.map((spawn) => ({
+        x: maze.left + (spawn.col + .5) * maze.cell,
+        y: maze.top + (spawn.row + .5) * maze.cell
+      }));
+      tank.angle = survivalFacingAngle(tank.x, tank.y, opponents);
+    }
     tank.spawnCell = { col, row };
     tank.teamSpawnCell = { col: teamSpawnCol ?? col, row: teamSpawnRow ?? row };
     tank.isBot = player >= humanPlayerCount;
@@ -1793,6 +1803,12 @@ function tankMaxSpeed(tank, maze, soulWeightPercent = 5) {
 function resultEntriesForMatch(tanks, survivalMode) {
   return tanks.map((tank, index) => ({ tank, index }))
     .filter(({ tank }) => !survivalMode || !tank.isBot);
+}
+
+function survivalFacingAngle(x, y, opponents) {
+  if (!opponents?.length) return 0;
+  const center = opponents.reduce((sum, opponent) => ({ x: sum.x + opponent.x, y: sum.y + opponent.y }), { x: 0, y: 0 });
+  return Math.atan2(center.y / opponents.length - y, center.x / opponents.length - x);
 }
 
 function resultDisplayName(tank, index, humanPlayerCount) {
@@ -3762,8 +3778,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       : { ...previous.teamSpawnCell };
     replacement.spawnProtection = spawnProtectionSeconds;
     const center = objectiveCenter();
+    const survivalOpponents = survivalMode ? tanks.filter((other, otherIndex) =>
+      (index < humanPlayerCount ? otherIndex >= humanPlayerCount : otherIndex < humanPlayerCount)
+      && !other.exploding).map((other) => ({ x: other.x, y: other.y })) : [];
     replacement.angle = replacement.practiceDummy ? previous.angle
-      : Math.atan2(center.y - replacement.y, center.x - replacement.x);
+      : survivalOpponents.length ? survivalFacingAngle(replacement.x, replacement.y, survivalOpponents)
+        : Math.atan2(center.y - replacement.y, center.x - replacement.x);
     tanks[index] = replacement;
   }
 
@@ -5505,7 +5525,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       }
       const profile = tank.isBot ? null : controls[index];
       const botInput = tank.isBot ? updateBot(tank, index, dt) : null;
-      const shoot = botInput ? botInput.shoot : (profile.mouse ? mouseDown : profile.shoot.some((code) => keys.has(code)));
+      const singleHumanAlternateShot = humanPlayerCount === 1
+        && [...SOLO_SHOOT_KEY_CODES].some((code) => keys.has(code));
+      const shoot = botInput ? botInput.shoot
+        : (profile.mouse ? mouseDown : profile.shoot.some((code) => keys.has(code))) || singleHumanAlternateShot;
       tank.cooldown = Math.max(0, tank.cooldown - dt);
       const oldX = tank.x;
       const oldY = tank.y;
@@ -5724,7 +5747,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       return;
     }
     if (isTextControl || isPracticeAction) return;
-    if (!isGamePaused && !frameFailed && SUPPORTED_KEY_CODES.has(event.code)) {
+    const gameplayAcceptsKeys = !dialogOpen && !practiceToolsOpen && !isGamePaused && !frameFailed && !matchOver;
+    if (gameplayAcceptsKeys && (SUPPORTED_KEY_CODES.has(event.code)
+      || (humanPlayerCount === 1 && SOLO_SHOOT_KEY_CODES.has(event.code)))) {
       event.preventDefault();
       keys.add(event.code);
     }
@@ -5894,7 +5919,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       scores: [...scores],
       roundCountdown,
       tanks: tanks.map((tank) => ({
-        player: tank.player, teamIndex: tank.teamIndex, isBot: tank.isBot,
+        player: tank.player, teamIndex: tank.teamIndex, isBot: tank.isBot, ammo: tank.ammo,
         x: Math.round(tank.x), y: Math.round(tank.y), angle: Number(tank.angle.toFixed(2)),
         exploding: Boolean(tank.exploding), carryingFlag: Boolean(tank.carryingFlag),
         practiceDummy: Boolean(tank.practiceDummy), power: tank.power || null,

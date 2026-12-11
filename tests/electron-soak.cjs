@@ -27,7 +27,7 @@ async function waitFor(script, timeoutMs = 5000) {
 }
 
 async function startMode(mode) {
-  await evaluate(`document.querySelector('[data-game="${mode}"]').click(); document.querySelector('[data-count="${mode === 'ctf' ? 1 : 2}"]').click()`);
+  await evaluate(`document.querySelector('[data-game="${mode}"]').click(); document.querySelector('[data-count="${mode === 'ctf' || mode === 'survival' ? 1 : 2}"]').click()`);
   await evaluate(`document.getElementById('startButton').click()`);
   await waitFor("document.querySelector('.tanks-canvas') && !document.getElementById('otherGameScreen').classList.contains('is-hidden')");
   if (mode === 'survival') {
@@ -38,6 +38,33 @@ async function startMode(mode) {
         aria: score?.getAttribute('aria-label') };
     })()`), { label: 'WAVE', wave: '1', aria: 'Survival wave' },
     'Survival footer displays the wave number instead of kills');
+    const survivalStart = await evaluate(`(async () => {
+      const canvas = document.querySelector('.tanks-canvas');
+      const snapshot = window.tanksCollection.getRuntimeSnapshot();
+      const human = snapshot.tanks.find(tank => tank.player === 0);
+      const bots = snapshot.tanks.filter(tank => tank.isBot);
+      const center = bots.reduce((sum, bot) => ({ x: sum.x + bot.x, y: sum.y + bot.y }), { x: 0, y: 0 });
+      const expectedAngle = Math.atan2(center.y / bots.length - human.y, center.x / bots.length - human.x);
+      const angleError = Math.abs(Math.atan2(Math.sin(human.angle - expectedAngle), Math.cos(human.angle - expectedAngle)));
+      const initialAmmo = human.ammo;
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
+      canvas.dispatchEvent(enter);
+      const captured = enter.defaultPrevented;
+      const deadline = performance.now() + 2600;
+      while (performance.now() < deadline) {
+        const current = window.tanksCollection.getRuntimeSnapshot();
+        if (current.roundCountdown <= 0 && current.tanks.find(tank => tank.player === 0)?.ammo < initialAmmo) break;
+        await new Promise(requestAnimationFrame);
+      }
+      const finalAmmo = window.tanksCollection.getRuntimeSnapshot().tanks.find(tank => tank.player === 0)?.ammo;
+      canvas.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true }));
+      return { angleError, initialAmmo, finalAmmo, captured };
+    })()`);
+    assert.ok(survivalStart.angleError < .02,
+      `the Survival player faces the bot group (${survivalStart.angleError} rad error)`);
+    assert.equal(survivalStart.captured, true, 'Enter is captured as an alternate solo shooting key');
+    assert.ok(survivalStart.finalAmmo < survivalStart.initialAmmo,
+      'Enter fires after the Survival round countdown ends');
   }
   if (mode === 'battle') {
     const heldMovement = await evaluate(`(async () => {
@@ -616,7 +643,17 @@ app.whenReady().then(async () => {
       document.getElementById('startButton').click();
     `);
     await waitFor("document.querySelector('.tanks-game[data-mode=\"hill\"]')");
-    await waitFor("!document.querySelector('.tanks-overlay').classList.contains('is-hidden')", 50000);
+    await evaluate("window.dispatchEvent(new Event('focus'))");
+    try {
+      await waitFor("!document.querySelector('.tanks-overlay').classList.contains('is-hidden')", 50000);
+    } catch (error) {
+      const state = await evaluate(`({ clock: document.getElementById('otherGameClock').textContent,
+        paused: document.getElementById('otherPause').textContent,
+        focus: document.hasFocus(), hidden: document.hidden,
+        pauseMenu: !document.querySelector('.tanks-pause-overlay').classList.contains('is-hidden'),
+        countdown: window.tanksCollection.getRuntimeSnapshot()?.roundCountdown })`);
+      throw new Error(`${error.message}; timed Gladiator state: ${JSON.stringify(state)}`);
+    }
     assert.equal(await evaluate("document.querySelector('.tanks-game').classList.contains('has-result')"), true,
       'finished matches mark their result state');
     assert.deepEqual(await evaluate("({ hidden: document.querySelector('.tanks-hud').hidden, display: getComputedStyle(document.querySelector('.tanks-hud')).display })"),
@@ -637,6 +674,11 @@ app.whenReady().then(async () => {
       'result cards identify the local player and bot separately');
     assert.equal(await evaluate("document.activeElement.classList.contains('tanks-result-button')"), true,
       'finished matches move keyboard focus to Play Again');
+    assert.equal(await evaluate(`(() => {
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
+      document.activeElement.dispatchEvent(enter);
+      return enter.defaultPrevented;
+    })()`), false, 'solo shooting keys do not block Enter on the results dialog');
     await evaluate(`
       (() => {
         const playAgain = document.querySelector('.tanks-result-button');
@@ -715,6 +757,7 @@ app.whenReady().then(async () => {
     `);
     await waitFor("document.querySelectorAll('.tanks-player').length === 25");
     await waitFor("document.querySelector('.tanks-canvas')", 10000);
+    await evaluate("window.dispatchEvent(new Event('focus'))");
     const soakSeconds = Number(process.env.TANKS_SOAK_SECONDS) || 75;
     const until = Date.now() + soakSeconds * 1000;
     while (Date.now() < until) {
@@ -753,6 +796,7 @@ app.whenReady().then(async () => {
         document.getElementById('startButton').click();
       })();
     `);
+    await evaluate("window.dispatchEvent(new Event('focus'))");
     await waitFor("!document.querySelector('.tanks-overlay').classList.contains('is-hidden')", 120000);
     const crowdedResult = await evaluate(`({
       cards: document.querySelectorAll('.tanks-final-card').length,

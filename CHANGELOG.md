@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.3
+
+- Survival teams now start each wave facing the opposing spawn group, and respawns face living opponents.
+- Solo play accepts Space, either Shift key, or Enter to shoot without changing the displayed WASD + Q control label.
+- Added engine and Electron checks for Survival facing and solo alternate shooting.
+
 ## 2.4.2
 
 - Changed Play and Play Again to a soft green accent while keeping the blue-tinted interface elsewhere.
