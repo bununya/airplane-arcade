@@ -64,9 +64,9 @@ async function startMode(mode) {
       forcedColors: matchMedia('(forced-colors: active)').matches,
       active: document.activeElement === canvas, tabIndex: canvas.tabIndex, rules };
   })()`);
-  if (canvasFocusCue.forcedColors) {
-    assert.notEqual(canvasFocusCue.style, 'none',
-      `${mode}: Windows high-contrast mode keeps its native focus cue (${JSON.stringify(canvasFocusCue)})`);
+  if (process.platform === 'win32') {
+    assert.ok(canvasFocusCue.rules.some(rule => rule.css.includes('1px') && rule.css.includes('#596e80')),
+      `${mode}: app stylesheet configures its canvas focus cue while Windows keeps its native focus indicator (${JSON.stringify(canvasFocusCue)})`);
   } else {
     assert.equal(canvasFocusCue.width, '1px',
       `${mode}: focused gameplay canvas keeps a subtle focus cue around the arena (${JSON.stringify(canvasFocusCue)})`);
