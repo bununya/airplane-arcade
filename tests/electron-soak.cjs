@@ -499,7 +499,8 @@ app.whenReady().then(async () => {
     await waitFor("!document.querySelector('.tanks-overlay').classList.contains('is-hidden')", 36000);
     assert.equal(await evaluate("document.querySelector('.tanks-game').classList.contains('has-result')"), true,
       'finished matches mark their result state');
-    assert.equal(await evaluate("getComputedStyle(document.querySelector('.tanks-hud')).visibility"), 'hidden',
+    assert.deepEqual(await evaluate("({ hidden: document.querySelector('.tanks-hud').hidden, display: getComputedStyle(document.querySelector('.tanks-hud')).display })"),
+      { hidden: true, display: 'none' },
       'the live scoreboard clears away while final results are shown');
     assert.equal(await evaluate("document.getElementById('otherPause').disabled"), true,
       'Pause is disabled when the match has ended');
@@ -544,7 +545,7 @@ app.whenReady().then(async () => {
       'Pause returns when Play Again starts a new match');
     assert.equal(await evaluate("document.getElementById('otherRestart').hidden"), false,
       'Restart returns when Play Again starts a new match');
-    assert.equal(await evaluate("getComputedStyle(document.querySelector('.tanks-hud')).visibility"), 'visible',
+    assert.equal(await evaluate("document.querySelector('.tanks-hud').hidden"), false,
       'the live scoreboard returns during the next match');
     await evaluate("document.getElementById('otherBack').click()");
     await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");

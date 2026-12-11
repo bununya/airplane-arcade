@@ -2822,6 +2822,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     resultCard.style.setProperty('--result-accent', accent);
     renderResultStats(leader);
     root.classList.add('has-result');
+    if (hud) hud.hidden = true;
     const externalPause = document.getElementById('otherPause');
     const externalRestart = document.getElementById('otherRestart');
     externalPause?.setAttribute('disabled', '');
@@ -3660,6 +3661,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     setRoundMessage('', 'tanks-round-message');
     overlay.classList.add('is-hidden');
     root.classList.remove('has-result');
+    if (hud) hud.hidden = false;
     const externalPause = document.getElementById('otherPause');
     const externalRestart = document.getElementById('otherRestart');
     externalPause?.removeAttribute('disabled');

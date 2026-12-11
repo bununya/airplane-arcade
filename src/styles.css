@@ -329,6 +329,7 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .tanks-pause-actions .tanks-pause-continue:hover { background: #fff; }
 .tanks-pause-actions .tanks-pause-menu:hover { border-color: #777; background: #404040; }
 .tanks-game.has-result .tanks-hud { visibility: hidden; }
+.tanks-hud[hidden] { display: none !important; }
 
 /* Tanks-only mode picker and compact mode summaries. */
 .setup-bar { gap: clamp(10px,1.6vw,22px); }
