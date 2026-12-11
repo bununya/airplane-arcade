@@ -777,7 +777,17 @@ function showSetupSettings(show) {
   $('setupMain').classList.toggle('is-hidden', show);
   $('settingsScreen').classList.toggle('is-hidden', !show);
   const focusTarget = show ? $('settingsBack') : $('settingsNav');
-  requestAnimationFrame(() => focusTarget.focus({ preventScroll: true }));
+  const restoreFocus = (attemptsLeft = 5) => {
+    if (!focusTarget.isConnected) return;
+    const visible = getComputedStyle(focusTarget).visibility !== 'hidden'
+      && !focusTarget.closest('.is-hidden');
+    if (visible) {
+      focusTarget.focus({ preventScroll: true });
+    } else if (attemptsLeft > 0) {
+      window.setTimeout(() => restoreFocus(attemptsLeft - 1), 16);
+    }
+  };
+  window.setTimeout(() => restoreFocus(), 0);
 }
 $('settingsNav').addEventListener('click', async () => {
   showSetupSettings(true);

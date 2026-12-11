@@ -334,6 +334,7 @@ app.whenReady().then(async () => {
     await waitFor("document.activeElement.id === 'settingsBack'");
     assert.equal(await evaluate("document.activeElement.id"), 'settingsBack', 'Settings opens with focus on Back');
     await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    await waitFor("document.getElementById('settingsScreen').classList.contains('is-hidden')");
     await waitFor("document.activeElement.id === 'settingsNav'");
     assert.equal(await evaluate("document.activeElement.id"), 'settingsNav', 'Escape returns focus to the Settings button');
     await evaluate("document.getElementById('resetGameplaySettings').click()");
