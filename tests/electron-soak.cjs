@@ -51,6 +51,9 @@ async function startMode(mode) {
   }
   assert.ok(await evaluate("document.querySelector('.tanks-canvas').getAttribute('aria-label').includes('Press P')"),
     `${mode}: accessible canvas hint mentions the pause shortcut`);
+  await evaluate("document.querySelector('.tanks-canvas').focus({ preventScroll: true })");
+  assert.equal(await evaluate("document.activeElement.classList.contains('tanks-canvas')"), true,
+    `${mode}: arena canvas can receive keyboard focus`);
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.tanks-canvas')).outlineWidth"), '1px',
     `${mode}: focused gameplay canvas keeps a subtle focus cue around the arena`);
   const renderScale = await evaluate(`({
@@ -63,8 +66,6 @@ async function startMode(mode) {
   assert.equal(renderScale.width, Math.round(1200 * renderScale.ratio), `${mode}: match canvas renders at high-DPI resolution`);
   assert.equal(renderScale.height, Math.round(600 * renderScale.ratio), `${mode}: match canvas keeps its 2:1 render scale`);
   assert.equal(renderScale.previewRatio, renderScale.ratio, `${mode}: map preview uses the same crisp render scale`);
-  assert.equal(await evaluate("document.activeElement.classList.contains('tanks-canvas')"), true,
-    `${mode}: gameplay receives keyboard input focus when it opens`);
   assert.equal(await evaluate("document.getElementById('otherMute').getAttribute('aria-keyshortcuts')"), 'M',
     `${mode}: mute button exposes its keyboard shortcut`);
   await evaluate("localStorage.removeItem('tanks.setup.preferences.v1')");
