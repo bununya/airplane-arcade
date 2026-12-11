@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.4.2
+
+- Changed Play and Play Again to a soft green accent while keeping the blue-tinted interface elsewhere.
+- Kept movement keys pressed through automatic round countdowns, captured gameplay keys even when a game button briefly has focus, and stopped Tab from cycling through HUD controls during play.
+- Made bots use their three-shot spread more often and at a slightly longer engagement distance.
+- Made rockets detonate on their first valid enemy bullet hit.
+- Made the player who shoots down a rocket get caught in its blast, while preserving rocket-owner and teammate immunity.
+- Made homing rockets turn more slowly and aim farther behind and to the side, giving targets a better chance to evade them.
+- Replaced Survival's bottom kill tally with the current wave number.
+- Added regression coverage for the Play color, preserved blue mode selection, button-focused movement input, Tab behavior, rocket hits/blasts/tracking, and the Survival wave indicator.
+
 ## 2.4.1
 
 - Kept matches paused when the player had paused them before switching away from the window; returning restores focus to Continue, while focus-loss pauses still resume automatically.

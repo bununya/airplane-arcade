@@ -97,9 +97,9 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .objective-timer-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px; }
 .objective-timer-heading .setting-title { margin: 0; }
 .objective-timer-heading strong { color: #f1f1f1; font: 700 17px var(--mono); }
-.play-button { width: 100%; height: 56px; display: flex; align-items: center; justify-content: space-between; margin-top: 27px; padding: 0 17px; border: 1px solid #9bcdf1; border-radius: 8px; background: linear-gradient(115deg,#8bc4f0,#70a9d8); color: #101820; box-shadow: 0 8px 24px #4c8cb52b; cursor: pointer; font: 750 13px var(--mono); letter-spacing: .6px; transition: background .16s, transform .16s, box-shadow .16s; }
+.play-button { width: 100%; height: 56px; display: flex; align-items: center; justify-content: space-between; margin-top: 27px; padding: 0 17px; border: 1px solid #a8c6b0; border-radius: 8px; background: linear-gradient(115deg,#83b993,#6e9e7d); color: #101b13; box-shadow: 0 8px 24px #4c8c5c2b; cursor: pointer; font: 750 13px var(--mono); letter-spacing: .6px; transition: background .16s, transform .16s, box-shadow .16s; }
 .play-button span { font: 22px var(--sans); }
-.play-button:hover { background: linear-gradient(115deg,#a8d7fb,#86bee9); box-shadow: 0 10px 28px #4c8cb544; transform: translateY(-1px); }
+.play-button:hover { border-color: #c0dbc8; background: linear-gradient(115deg,#9ccaa7,#86b995); box-shadow: 0 10px 28px #4c8c5c44; transform: translateY(-1px); }
 .setting-row + .play-button { margin-top: 27px; }
 
 .settings-screen { width: min(1500px,94vw); height: 100%; margin: 0 auto; display: grid; place-items: center; padding: 32px 0; }
@@ -499,24 +499,29 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
   }
 }
 
-/* Keep primary actions consistent across setup, settings, pause, and results. */
+/* Keep Play actions softly green while the rest of the interface stays blue. */
 .update-action,
-.tanks-pause-actions .tanks-pause-continue,
-.tanks-result-actions .play-button:not(.tanks-result-menu-button) {
+.tanks-pause-actions .tanks-pause-continue {
   border: 1px solid #9bcdf1;
   background: linear-gradient(115deg,#8bc4f0,#70a9d8);
   color: #101820;
   box-shadow: 0 7px 20px #4c8cb526;
   transition: background .16s, transform .16s, box-shadow .16s;
 }
+.tanks-result-actions .play-button:not(.tanks-result-menu-button) {
+  border-color: #a8c6b0;
+  background: linear-gradient(115deg,#83b993,#6e9e7d);
+  color: #101b13;
+  box-shadow: 0 7px 20px #4c8c5c26;
+}
 .update-action:hover:not(:disabled),
-.tanks-pause-actions .tanks-pause-continue:hover,
-.tanks-result-actions .play-button:not(.tanks-result-menu-button):hover {
+.tanks-pause-actions .tanks-pause-continue:hover {
   border-color: #b9def8;
   background: linear-gradient(115deg,#a8d7fb,#86bee9);
   box-shadow: 0 9px 24px #4c8cb540;
   transform: translateY(-1px);
 }
+.tanks-result-actions .play-button:not(.tanks-result-menu-button):hover { border-color: #c0dbc8; background: linear-gradient(115deg,#9ccaa7,#86b995); box-shadow: 0 9px 24px #4c8c5c40; transform: translateY(-1px); }
 .update-action:focus-visible,
 .tanks-pause-actions button:focus-visible,
 .tanks-result-actions button:focus-visible {

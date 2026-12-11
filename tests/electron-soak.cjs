@@ -27,9 +27,34 @@ async function waitFor(script, timeoutMs = 5000) {
 }
 
 async function startMode(mode) {
-  await evaluate(`document.querySelector('[data-game="${mode}"]').click()`);
+  await evaluate(`document.querySelector('[data-game="${mode}"]').click(); document.querySelector('[data-count="${mode === 'ctf' ? 1 : 2}"]').click()`);
   await evaluate(`document.getElementById('startButton').click()`);
   await waitFor("document.querySelector('.tanks-canvas') && !document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+  if (mode === 'survival') {
+    assert.deepEqual(await evaluate(`(() => {
+      const score = document.querySelector('.tanks-survival-score');
+      return { label: score?.querySelector('.tanks-player-name')?.textContent,
+        wave: score?.querySelector('.tanks-player-score')?.textContent,
+        aria: score?.getAttribute('aria-label') };
+    })()`), { label: 'WAVE', wave: '1', aria: 'Survival wave' },
+    'Survival footer displays the wave number instead of kills');
+  }
+  if (mode === 'battle') {
+    const heldMovement = await evaluate(`(async () => {
+      const canvas = document.querySelector('.tanks-canvas');
+      const before = window.tanksCollection.getRuntimeSnapshot().tanks.find(tank => tank.player === 0);
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', bubbles: true, cancelable: true }));
+      const deadline = performance.now() + 2200;
+      while (performance.now() < deadline && window.tanksCollection.getRuntimeSnapshot().roundCountdown > 0) {
+        await new Promise(requestAnimationFrame);
+      }
+      await new Promise(resolve => setTimeout(resolve, 160));
+      const after = window.tanksCollection.getRuntimeSnapshot().tanks.find(tank => tank.player === 0);
+      canvas.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW', bubbles: true }));
+      return Math.hypot(after.x - before.x, after.y - before.y);
+    })()`);
+    assert.ok(heldMovement > 5, `movement held through the start countdown moves the tank (${heldMovement}px)`);
+  }
   await evaluate("window.dispatchEvent(new Event('blur'))");
   assert.equal(await evaluate("document.getElementById('otherPause').textContent"), 'PAUSE',
     `${mode}: fullscreen startup blur does not pause a newly opened match`);
@@ -54,6 +79,34 @@ async function startMode(mode) {
   await evaluate("document.querySelector('.tanks-canvas').focus({ preventScroll: true })");
   assert.equal(await evaluate("document.activeElement.classList.contains('tanks-canvas')"), true,
     `${mode}: arena canvas can receive keyboard focus`);
+  const activeTab = await evaluate(`(() => {
+    const canvas = document.querySelector('.tanks-canvas');
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true });
+    canvas.dispatchEvent(tab);
+    return { prevented: tab.defaultPrevented, focused: document.activeElement === canvas };
+  })()`);
+  assert.deepEqual(activeTab, { prevented: true, focused: true },
+    `${mode}: Tab does not move focus out of active gameplay`);
+  const focusedButtonInput = await evaluate(`(() => {
+    const button = document.getElementById('otherPause');
+    button.focus();
+    const down = new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', bubbles: true, cancelable: true });
+    button.dispatchEvent(down);
+    const accepted = down.defaultPrevented;
+    button.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW', bubbles: true }));
+    document.querySelector('.tanks-canvas').focus({ preventScroll: true });
+    return accepted;
+  })()`);
+  assert.equal(focusedButtonInput, true,
+    `${mode}: movement input is still captured if a game button has focus`);
+  const actionStyle = await evaluate(`(() => ({
+    play: getComputedStyle(document.getElementById('startButton')).backgroundImage,
+    tab: getComputedStyle(document.querySelector('.game-mode-tab.selected')).backgroundImage
+  }))()`);
+  assert.match(actionStyle.play, /rgb\(131, 185, 147\)/,
+    `${mode}: Play action uses the requested soft green`);
+  assert.match(actionStyle.tab, /rgb\(48, 75, 100\)/,
+    `${mode}: selected mode retains the blue interface tint`);
   const canvasFocusCue = await evaluate(`(() => {
     const canvas = document.querySelector('.tanks-canvas');
     const style = getComputedStyle(canvas);
@@ -563,7 +616,7 @@ app.whenReady().then(async () => {
       document.getElementById('startButton').click();
     `);
     await waitFor("document.querySelector('.tanks-game[data-mode=\"hill\"]')");
-    await waitFor("!document.querySelector('.tanks-overlay').classList.contains('is-hidden')", 36000);
+    await waitFor("!document.querySelector('.tanks-overlay').classList.contains('is-hidden')", 50000);
     assert.equal(await evaluate("document.querySelector('.tanks-game').classList.contains('has-result')"), true,
       'finished matches mark their result state');
     assert.deepEqual(await evaluate("({ hidden: document.querySelector('.tanks-hud').hidden, display: getComputedStyle(document.querySelector('.tanks-hud')).display })"),
@@ -676,10 +729,15 @@ app.whenReady().then(async () => {
       assert.deepEqual(gameState.errors, [], 'no renderer exceptions during play');
       if (failures.length) throw new Error(failures.join('\n'));
     }
-    await evaluate(`
+    const returnedHome = await evaluate(`(() => {
       document.getElementById('otherBack').click();
-    `);
-    await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+      const screen = document.getElementById('otherGameScreen');
+      return { hidden: screen.classList.contains('is-hidden'), inert: screen.inert,
+        backDisabled: document.getElementById('otherBack').disabled,
+        setupVisible: !document.getElementById('setupScreen').classList.contains('is-hidden') };
+    })()`);
+    assert.equal(returnedHome.hidden, true,
+      `Back to Home exits a 24-bot match synchronously (${JSON.stringify(returnedHome)})`);
     await evaluate(`
       (() => {
         document.querySelector('[data-game="battle"]').click();

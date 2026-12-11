@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{[^}]+\};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, resultWinnerLabel, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, rocketBlastVictims, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, resultWinnerLabel, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, rocketBlastVictims, markRocketDestroyed, rocketAimPoint, ROCKET_TURN_RATE, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -388,7 +388,7 @@ test('bots use the fixed hard-mode reaction, aim, and firing settings', () => {
   assert.ok(engine.BOT_TUNING.dodgeMax <= .12);
   assert.ok(engine.BOT_TUNING.aimMin >= .23);
   assert.equal(engine.BOT_TUNING.fireChance, .97);
-  assert.equal(engine.BOT_TUNING.sprayChance, .3);
+  assert.equal(engine.BOT_TUNING.sprayChance, .5);
 });
 
 test('objective-mode bots use slightly tighter aim without changing Battle aim', () => {
@@ -440,6 +440,37 @@ test('rocket blasts hit nearby enemies but spare the shooter and their teammates
   ];
   const rocket = { x: 0, y: 0, owner: 0, originalOwner: 0 };
   assert.deepEqual(engine.rocketBlastVictims(tanks, rocket), [2, 3]);
+});
+
+test('shooting down a rocket makes its blast hit the shooter too', () => {
+  const tanks = [
+    { x: 0, y: 0, radius: 10, teamId: 'red' },
+    { x: 35, y: 0, radius: 10, teamId: 'red' },
+    { x: 50, y: 0, radius: 10, teamId: 'blue' },
+    { x: 80, y: 0, radius: 10, teamId: 'green' },
+    { x: 90, y: 0, radius: 10, teamId: 'purple' },
+    { x: 5, y: 0, radius: 10, teamId: 'yellow', exploding: true }
+  ];
+  const rocket = { x: 0, y: 0, owner: 0, originalOwner: 0 };
+  assert.deepEqual(engine.rocketBlastVictims(tanks, rocket, 76, 4), [2, 3, 4]);
+});
+
+test('a rocket detonates on its first valid bullet hit', () => {
+  const rocket = { x: 0, y: 0, dead: false };
+  assert.equal(engine.markRocketDestroyed(rocket, 24, 31), true);
+  assert.deepEqual(rocket, { x: 24, y: 31, dead: true });
+  assert.equal(engine.markRocketDestroyed(rocket, 90, 90), false);
+  assert.deepEqual(rocket, { x: 24, y: 31, dead: true });
+});
+
+test('homing rockets aim slightly behind and beside moving tanks', () => {
+  assert.ok(engine.ROCKET_TURN_RATE < 3, 'homing turns more gently than the previous tracking rate');
+  const target = { x: 100, y: 120, vx: 0, vy: 200, radius: 18 };
+  const aim = engine.rocketAimPoint(target, 1);
+  assert.ok(aim.y < target.y, 'rocket follows behind a target moving downward');
+  assert.ok(aim.x < target.x, 'rocket aims to the side instead of the exact center');
+  assert.ok(Math.hypot(target.x - aim.x, target.y - aim.y) > target.radius + 7,
+    'aim point falls outside the combined tank and rocket collision radius');
 });
 
 test('swept projectile collision detects outer walls before a bullet exits the map', () => {

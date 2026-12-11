@@ -603,7 +603,6 @@ function startCurrent() {
         $('otherPause').setAttribute('aria-pressed', String(paused));
         $('otherPause').setAttribute('aria-label', paused ? 'Resume match (P)' : 'Pause match (P)');
         $('otherPause').title = paused ? 'Resume match (P)' : 'Pause match (P)';
-        if (!paused && document.hasFocus()) $('otherPause').focus();
       }, onMenu: returnToSetup });
   window.tanks?.setFullscreen(true);
   $('otherPause').textContent = 'PAUSE';

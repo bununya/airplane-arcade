@@ -14,6 +14,7 @@ const TAU = Math.PI * 2;
 const POWERUP_MIN_GAP = 6;
 const POWERUP_MAX_GAP = 18;
 const LASER_SPEED = 1800;
+const ROCKET_TURN_RATE = 2.4;
 const MAX_BOTS = 24;
 const MAX_SURVIVAL_BOTS = 24;
 const MAX_PRACTICE_TARGETS = 12;
@@ -28,7 +29,7 @@ const ROUTE_WAYPOINT_CACHE_LIMIT = 384;
 const BOT_TUNING = {
   thinkMin: .09, thinkMax: .17, dodgeMin: .075, dodgeMax: .12,
   aimBias: .018, aimMin: .23, aimMax: .36,
-  fireMin: .1, fireMax: .18, fireChance: .97, sprayChance: .3
+  fireMin: .1, fireMax: .18, fireChance: .97, sprayChance: .5
 };
 
 function botPowerupPriority(type, tank = {}) {
@@ -59,16 +60,27 @@ export function projectileCanHitTank(bullet, index, tank, owner) {
   return bullet.type !== 'laser' || !bullet.hitPlayers?.includes(index);
 }
 
-function rocketBlastVictims(tanks, rocket, blastRadius = 76) {
+function rocketBlastVictims(tanks, rocket, blastRadius = 76, shotDownBy = null) {
   const protectedOwners = [rocket.owner, rocket.originalOwner].filter(Number.isInteger);
   const protectedTeams = new Set(protectedOwners.map((owner) => tanks[owner]?.teamId)
     .filter((teamId) => teamId !== null && teamId !== undefined));
-  return tanks.map((tank, index) => ({ tank, index,
+  const victims = tanks.map((tank, index) => ({ tank, index,
     distance: Math.hypot(tank.x - rocket.x, tank.y - rocket.y) }))
     .filter(({ tank, index, distance }) => !protectedOwners.includes(index) && !tank.exploding
       && !protectedTeams.has(tank.teamId) && distance < blastRadius + tank.radius)
     .sort((a, b) => a.distance - b.distance)
     .map(({ index }) => index);
+  if (Number.isInteger(shotDownBy) && tanks[shotDownBy] && !tanks[shotDownBy].exploding
+    && !victims.includes(shotDownBy)) victims.push(shotDownBy);
+  return victims;
+}
+
+function markRocketDestroyed(rocket, x, y) {
+  if (!rocket || rocket.dead) return false;
+  rocket.x = x;
+  rocket.y = y;
+  rocket.dead = true;
+  return true;
 }
 
 export function ctfBotShouldPrioritizeObjective(teamSize, carryingFlag, ownFlagHome) {
@@ -2134,8 +2146,8 @@ function rocketHeading(x, y, target, maze) {
 function rocketAimPoint(target, side = 1) {
   const speed = Math.hypot(target.vx || 0, target.vy || 0);
   const heading = speed > 10 ? Math.atan2(target.vy, target.vx) : (target.angle || 0);
-  const offset = Math.min(14, (target.radius || TANK_RADIUS) * .72);
-  const lag = Math.min(8, speed * .035);
+  const offset = Math.min(30, (target.radius || TANK_RADIUS) * 1.6);
+  const lag = Math.min(16, speed * .07);
   return {
     x: target.x - Math.cos(heading) * lag - Math.sin(heading) * offset * side,
     y: target.y - Math.sin(heading) * lag + Math.cos(heading) * offset * side
@@ -2209,8 +2221,6 @@ function makeBullet(tank, player, angle, simTime, options = {}) {
     hitRockets: options.type === 'laser' ? [] : null,
     targetPlayer: options.targetPlayer ?? null,
     rocketSide: options.rocketSide ?? 1,
-    damageHits: type === 'rocket' ? 0 : null,
-    smokeTimer: 0,
     color: options.color || null,
     rangeRemaining: options.rangeRemaining ?? null,
     rangeExpired: false,
@@ -2601,8 +2611,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       <span class="tanks-player-name">${teamName}</span><strong class="tanks-player-score">0</strong></div>`;
   }).join('') : '';
   const footerScores = survivalMode
-    ? `<div class="tanks-player tanks-survival-score" style="--team-color:${survivalLead.base};--team-light:${survivalLead.light};--team-dark:${survivalLead.dark}" aria-label="Team survival score">
-        <span class="tanks-team-icons">${survivalIcons}</span><span class="tanks-player-name">TEAM</span><strong class="tanks-player-score">0</strong></div>`
+    ? `<div class="tanks-player tanks-survival-score" style="--team-color:${survivalLead.base};--team-light:${survivalLead.light};--team-dark:${survivalLead.dark}" aria-label="Survival wave">
+        <span class="tanks-team-icons">${survivalIcons}</span><span class="tanks-player-name">WAVE</span><strong class="tanks-player-score">1</strong></div>`
     : teamMode ? teamFooterScores : Array.from({ length: playerCount }, (_, index) => {
       const palette = PALETTES[paletteIndices[index]];
       const botLabel = index >= humanPlayerCount ? ' BOT' : '';
@@ -3623,10 +3633,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
 
   function updateScore() {
     scoreNodes.forEach((node, index) => {
-      const value = payloadMode ? '0%' : String(scores[index]);
+      const value = survivalMode ? String(survivalWave) : payloadMode ? '0%' : String(scores[index]);
       if (node.textContent !== value) node.textContent = value;
       const name = node.parentElement?.querySelector('.tanks-player-name')?.textContent || `Player ${index + 1}`;
-      const label = `${name} score ${value}`;
+      const label = survivalMode ? `Wave ${value}` : `${name} score ${value}`;
       if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
     });
     updateMatchClock();
@@ -3680,7 +3690,6 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     setModalBackground(null);
     reportPauseState(false);
     lastFrame = 0;
-    keys.clear();
     updateScore();
     if (frameFailed) {
       frameFailed = false;
@@ -4969,7 +4978,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const atSafeSpot = Boolean(brain.targetKind === 'safe' && brain.targetPoint
       && Math.hypot(tank.x - brain.targetPoint.x, tank.y - brain.targetPoint.y) < maze.cell * .22);
     if (decisionDue && !tank.power && brain.sprayShotsLeft <= 0 && brain.sprayCooldownUntil <= simTime
-      && target && hasSight && !dodging && tank.ammo >= 3 && targetDistance < maze.cell * 2.8
+      && target && hasSight && !dodging && tank.ammo >= 3 && targetDistance < maze.cell * 3.4
       && Math.random() < botTuning.sprayChance) {
       const leadTime = projectileInterceptTime(tank, target,
         bulletSpeedFor(tank, BULLET_SPEED * (maze.movementScale || 1)));
@@ -4977,7 +4986,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         target.x + target.vx * leadTime - tank.x);
       brain.sprayShotsLeft = 3;
       brain.sprayIndex = 0;
-      brain.sprayCooldownUntil = simTime + randomBetween(5.5, 9);
+      brain.sprayCooldownUntil = simTime + randomBetween(3.5, 6);
     }
     if (target && hasSight && !dodging && !reloadRetreating && brain.targetKind === 'enemy' && !holdingSoccerGoal) {
       const aim = Math.atan2(target.y - tank.y, target.x - tank.x);
@@ -5073,10 +5082,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     return { forward: driveForward, backward: driveBackward, left: turnLeft, right: turnRight, shoot };
   }
 
-  function detonateRocket(bullet) {
+  function detonateRocket(bullet, shotDownBy = null) {
     addExplosion(bullet.x, bullet.y, bullet.color || '#e08d42', { scale: 1.35, life: .72 });
     const hits = [];
-    for (const index of rocketBlastVictims(tanks, bullet)) {
+    for (const index of rocketBlastVictims(tanks, bullet, 76, shotDownBy)) {
       const tank = tanks[index];
       if ((tank.shieldCharges || 0) > 0) {
         consumeShield(tank);
@@ -5086,35 +5095,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     return hits;
   }
 
-  function emitRocketSmoke(rocket, burst = false, x = rocket.x, y = rocket.y) {
-    const angle = Math.atan2(rocket.vy, rocket.vx);
-    const tailX = x - Math.cos(angle) * 9;
-    const tailY = y - Math.sin(angle) * 9;
-    const count = burst ? 5 : 1;
-    const smokeColors = ['#55595d', '#74787c', '#929699'];
-    for (let index = 0; index < count; index += 1) {
-      particles.push({
-        x: tailX + randomBetween(-2.5, 2.5), y: tailY + randomBetween(-2.5, 2.5),
-        vx: -Math.cos(angle) * randomBetween(7, 25) + randomBetween(-7, 7),
-        vy: -Math.sin(angle) * randomBetween(7, 25) + randomBetween(-7, 7) - 10,
-        life: randomBetween(.38, .68), maxLife: .68, size: randomBetween(3, 6.5),
-        alpha: randomBetween(.48, .7), color: smokeColors[Math.floor(Math.random() * smokeColors.length)]
-      });
-    }
-  }
-
-  function damageRocket(rocket, x, y) {
-    if (rocket.dead) return null;
-    rocket.damageHits = (rocket.damageHits || 0) + 1;
-    if (rocket.damageHits < 2) {
-      rocket.smokeTimer = .04;
-      emitRocketSmoke(rocket, true, x, y);
-      return null;
-    }
-    rocket.x = x;
-    rocket.y = y;
-    rocket.dead = true;
-    return detonateRocket(rocket);
+  function damageRocket(rocket, x, y, shotDownBy = null) {
+    if (!markRocketDestroyed(rocket, x, y)) return null;
+    return detonateRocket(rocket, shotDownBy);
   }
 
   function rocketCanBeHitBy(rocket, projectile) {
@@ -5229,13 +5212,6 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       bullet.dead = true;
       return null;
     }
-    if (bullet.type === 'rocket' && bullet.damageHits > 0) {
-      bullet.smokeTimer -= dt;
-      if (bullet.smokeTimer <= 0) {
-        bullet.smokeTimer = .065;
-        emitRocketSmoke(bullet);
-      }
-    }
     if (bullet.type === 'rocket' && bullet.targetPlayer !== null) {
       let target = tanks[bullet.targetPlayer];
       if (!target || target.exploding || bullet.targetPlayer === bullet.owner) {
@@ -5253,7 +5229,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         const targetAngle = rocketHeading(bullet.x, bullet.y, aimPoint, maze);
         const currentAngle = Math.atan2(bullet.vy, bullet.vx);
         const difference = Math.atan2(Math.sin(targetAngle - currentAngle), Math.cos(targetAngle - currentAngle));
-        const nextAngle = currentAngle + Math.max(-4.8 * dt, Math.min(4.8 * dt, difference));
+        const nextAngle = currentAngle + Math.max(-ROCKET_TURN_RATE * dt, Math.min(ROCKET_TURN_RATE * dt, difference));
         const speed = Math.hypot(bullet.vx, bullet.vy);
         bullet.vx = Math.cos(nextAngle) * speed;
         bullet.vy = Math.sin(nextAngle) * speed;
@@ -5307,7 +5283,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         bullet.x = impactX;
         bullet.y = impactY;
         if (bullet.rangeRemaining !== null) bullet.rangeRemaining = Math.max(0, bullet.rangeRemaining - traveled);
-        const explosionHit = damageRocket(rocketHit.rocket, rocketHit.x, rocketHit.y);
+        const explosionHit = damageRocket(rocketHit.rocket, rocketHit.x, rocketHit.y, bullet.owner);
         if (bullet.type === 'laser') {
           bullet.hitRockets ||= [];
           bullet.hitRockets.push(rocketHit.rocket);
@@ -5738,8 +5714,16 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function onKeyDown(event) {
     const target = event.target instanceof Element ? event.target : null;
     const isTextControl = target?.closest('input, select, textarea, [contenteditable="true"]');
-    const isNativeButton = target?.closest('button, a[href], [role="button"]');
-    if (isTextControl || isNativeButton) return;
+    const isPracticeAction = practicePanel?.contains(target)
+      && target?.closest('button, a[href], [role="button"]');
+    const dialogOpen = !overlay.classList.contains('is-hidden') || !pauseOverlay.classList.contains('is-hidden');
+    const practiceToolsOpen = practicePanel && !practicePanel.classList.contains('is-hidden');
+    if (event.key === 'Tab' && !dialogOpen && !practiceToolsOpen && !isGamePaused && !frameFailed) {
+      event.preventDefault();
+      if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });
+      return;
+    }
+    if (isTextControl || isPracticeAction) return;
     if (!isGamePaused && !frameFailed && SUPPORTED_KEY_CODES.has(event.code)) {
       event.preventDefault();
       keys.add(event.code);
