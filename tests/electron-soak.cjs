@@ -27,7 +27,7 @@ async function waitFor(script, timeoutMs = 5000) {
 }
 
 async function startMode(mode) {
-  await evaluate(`document.querySelector('[data-game="${mode}"]').click(); document.querySelector('[data-count="${mode === 'ctf' || mode === 'survival' ? 1 : 2}"]').click()`);
+  await evaluate(`document.querySelector('[data-game="${mode}"]').click(); document.querySelector('[data-count="${mode === 'ctf' ? 1 : 2}"]').click()`);
   await evaluate(`document.getElementById('startButton').click()`);
   await waitFor("document.querySelector('.tanks-canvas') && !document.getElementById('otherGameScreen').classList.contains('is-hidden')");
   if (mode === 'survival') {
@@ -38,33 +38,16 @@ async function startMode(mode) {
         aria: score?.getAttribute('aria-label') };
     })()`), { label: 'WAVE', wave: '1', aria: 'Survival wave' },
     'Survival footer displays the wave number instead of kills');
-    const survivalStart = await evaluate(`(async () => {
-      const canvas = document.querySelector('.tanks-canvas');
+    const survivalFacingError = await evaluate(`(() => {
       const snapshot = window.tanksCollection.getRuntimeSnapshot();
       const human = snapshot.tanks.find(tank => tank.player === 0);
       const bots = snapshot.tanks.filter(tank => tank.isBot);
       const center = bots.reduce((sum, bot) => ({ x: sum.x + bot.x, y: sum.y + bot.y }), { x: 0, y: 0 });
       const expectedAngle = Math.atan2(center.y / bots.length - human.y, center.x / bots.length - human.x);
-      const angleError = Math.abs(Math.atan2(Math.sin(human.angle - expectedAngle), Math.cos(human.angle - expectedAngle)));
-      const initialAmmo = human.ammo;
-      const enter = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
-      canvas.dispatchEvent(enter);
-      const captured = enter.defaultPrevented;
-      const deadline = performance.now() + 2600;
-      while (performance.now() < deadline) {
-        const current = window.tanksCollection.getRuntimeSnapshot();
-        if (current.roundCountdown <= 0 && current.tanks.find(tank => tank.player === 0)?.ammo < initialAmmo) break;
-        await new Promise(requestAnimationFrame);
-      }
-      const finalAmmo = window.tanksCollection.getRuntimeSnapshot().tanks.find(tank => tank.player === 0)?.ammo;
-      canvas.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true }));
-      return { angleError, initialAmmo, finalAmmo, captured };
+      return Math.abs(Math.atan2(Math.sin(human.angle - expectedAngle), Math.cos(human.angle - expectedAngle)));
     })()`);
-    assert.ok(survivalStart.angleError < .02,
-      `the Survival player faces the bot group (${survivalStart.angleError} rad error)`);
-    assert.equal(survivalStart.captured, true, 'Enter is captured as an alternate solo shooting key');
-    assert.ok(survivalStart.finalAmmo < survivalStart.initialAmmo,
-      'Enter fires after the Survival round countdown ends');
+    assert.ok(survivalFacingError < .02,
+      `the Survival player faces the bot group (${survivalFacingError} rad error)`);
   }
   if (mode === 'battle') {
     const heldMovement = await evaluate(`(async () => {
@@ -514,6 +497,26 @@ app.whenReady().then(async () => {
     await waitFor("document.querySelector('.tanks-game[data-practice=\"true\"]')");
     assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), '0',
       'Practice starts without bots');
+    await evaluate("window.dispatchEvent(new Event('focus'))");
+    const soloPracticeShot = await evaluate(`(async () => {
+      const canvas = document.querySelector('.tanks-canvas');
+      const initialAmmo = window.tanksCollection.getRuntimeSnapshot().tanks[0].ammo;
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
+      canvas.dispatchEvent(enter);
+      const captured = enter.defaultPrevented;
+      const deadline = performance.now() + 2600;
+      while (performance.now() < deadline) {
+        const current = window.tanksCollection.getRuntimeSnapshot();
+        if (current.roundCountdown <= 0 && current.tanks[0]?.ammo < initialAmmo) break;
+        await new Promise(requestAnimationFrame);
+      }
+      const finalAmmo = window.tanksCollection.getRuntimeSnapshot().tanks[0].ammo;
+      canvas.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true }));
+      return { captured, initialAmmo, finalAmmo };
+    })()`);
+    assert.equal(soloPracticeShot.captured, true, 'Enter is captured as an alternate solo shooting key');
+    assert.ok(soloPracticeShot.finalAmmo < soloPracticeShot.initialAmmo,
+      'Enter fires after the solo round countdown ends');
     await evaluate(`
       document.querySelector('.tanks-practice-toggle').click();
     `);
