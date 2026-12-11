@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{[^}]+\};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, rocketBlastVictims, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, resultWinnerLabel, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, rocketBlastVictims, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -302,6 +302,9 @@ test('Soul weight is adjustable, Flag carriers move slower, and result cards lab
   assert.deepEqual(engine.resultEntriesForMatch(lineup, false).map(({ index }) => index), [0, 1, 2, 3]);
   assert.equal(engine.resultDisplayName(lineup[0], 0, 2), 'PLAYER 1');
   assert.equal(engine.resultDisplayName({ isBot: true }, 2, 2), 'BOT 1');
+  assert.equal(engine.resultWinnerLabel(lineup[0], 0, 2), 'PLAYER 1 WINS');
+  assert.equal(engine.resultWinnerLabel(lineup[1], 1, 1), 'BOT 1 WINS');
+  assert.equal(engine.resultWinnerLabel(lineup[3], 3, 1), 'BOT 3 WINS');
 });
 
 test('reload duration is adjustable and Rapid Fire halves both cooldown times', () => {

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.4.0
+
+- Unified the setup, settings, pause, and results screens around a cleaner charcoal-and-blue visual style with more consistent buttons, selected states, and focus cues.
+- Made setup adapt to shorter and narrower windows: long settings scroll inside their panel, the Play action stays in reach, and the selected mode tab scrolls into view.
+- Rendered the arena, setup preview, and results tank portraits at high-DPI resolution for sharper lines on Retina and other dense displays.
+- Made the results screen easier to read in busy matches: hid duplicate live controls and scores, compacted crowded player cards, distinguished human players from bots, and kept the winner label aligned with the winning card.
+- Kept keyboard and screen-reader focus inside pause and results dialogs; recovery now focuses an available action when the display cannot restart yet.
+- Improved player identification in Survival and respawn callouts, and reset setup scrolling when switching between modes.
+- Added accessible live update status and regression checks for the current app version, download progress, transfer details, and ready-to-install state.
+- Expanded Electron coverage for narrow-window layouts, modal keyboard behavior, high-DPI rendering, update status, and a two-minute 24-bot match soak.
+
 ## 2.3.0
 
 - Added Practice mode for Battle, Survival, Gladiator, Flag Capture, Soul Hunter, and Payload, with no bots unless the player adds stationary targets in the match.

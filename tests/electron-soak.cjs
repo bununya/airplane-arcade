@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
+const expectedAppVersion = require(path.join(__dirname, '..', 'package.json')).version;
 
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
@@ -31,6 +32,18 @@ async function startMode(mode) {
   await waitFor("document.querySelector('.tanks-canvas') && !document.getElementById('otherGameScreen').classList.contains('is-hidden')");
   assert.ok(await evaluate("document.querySelector('.tanks-canvas').getAttribute('aria-label').includes('Press P')"),
     `${mode}: accessible canvas hint mentions the pause shortcut`);
+  const renderScale = await evaluate(`({
+    ratio: Number(document.querySelector('.tanks-canvas').dataset.pixelRatio),
+    width: document.querySelector('.tanks-canvas').width,
+    height: document.querySelector('.tanks-canvas').height,
+    previewRatio: Number(document.getElementById('tanksPreviewCanvas').dataset.pixelRatio)
+  })`);
+  assert.ok(renderScale.ratio >= 1 && renderScale.ratio <= 2, `${mode}: render resolution stays within a safe scale`);
+  assert.equal(renderScale.width, Math.round(1200 * renderScale.ratio), `${mode}: match canvas renders at high-DPI resolution`);
+  assert.equal(renderScale.height, Math.round(600 * renderScale.ratio), `${mode}: match canvas keeps its 2:1 render scale`);
+  assert.equal(renderScale.previewRatio, renderScale.ratio, `${mode}: map preview uses the same crisp render scale`);
+  assert.equal(await evaluate("document.activeElement.classList.contains('tanks-canvas')"), true,
+    `${mode}: gameplay receives keyboard input focus when it opens`);
   assert.equal(await evaluate("document.getElementById('otherMute').getAttribute('aria-keyshortcuts')"), 'M',
     `${mode}: mute button exposes its keyboard shortcut`);
   await evaluate("localStorage.removeItem('tanks.setup.preferences.v1')");
@@ -59,7 +72,7 @@ async function startMode(mode) {
   await pause(3200);
   await evaluate("document.getElementById('soundVolume').value = '0'; document.getElementById('soundVolume').dispatchEvent(new Event('input', { bubbles: true }))");
   const soundBeforeShortcut = await evaluate("document.getElementById('otherMute').getAttribute('aria-pressed')");
-  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))");
+  await evaluate("document.getElementById('otherMute').dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))");
   await waitFor(`document.getElementById('otherMute').getAttribute('aria-pressed') !== ${JSON.stringify(soundBeforeShortcut)}`);
   assert.equal(await evaluate("document.getElementById('soundVolume').value"), '45',
     `${mode}: restoring sound also restores a visible volume level`);
@@ -67,20 +80,57 @@ async function startMode(mode) {
   await waitFor(`document.getElementById('otherMute').getAttribute('aria-pressed') === ${JSON.stringify(soundBeforeShortcut)}`);
   const pausedLabel = await evaluate("document.getElementById('otherPause').textContent");
   assert.equal(pausedLabel, 'PAUSE', `${mode}: pause button starts in its ready state`);
-  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }))");
+  await evaluate("document.getElementById('otherPause').dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }))");
   await waitFor("document.getElementById('otherPause').textContent === 'RESUME'");
   assert.equal(await evaluate("document.getElementById('otherPause').getAttribute('aria-label')"), 'Resume match (P)',
     `${mode}: pause shortcut updates the accessible action`);
   const pauseChoices = await evaluate(`({
     visible: !document.querySelector('.tanks-pause-overlay').classList.contains('is-hidden'),
     continue: document.querySelector('.tanks-pause-continue').textContent,
-    menu: document.querySelector('.tanks-pause-menu').textContent
+    menu: document.querySelector('.tanks-pause-menu').textContent,
+    canvasInert: document.querySelector('.tanks-canvas').inert,
+    hudInert: document.querySelector('.tanks-hud').inert,
+    pauseInert: document.querySelector('.tanks-pause-overlay').inert,
+    resultInert: document.querySelector('.tanks-overlay').inert
   })`);
   assert.equal(pauseChoices.visible, true, `${mode}: pause menu is visible`);
   assert.equal(pauseChoices.continue, 'CONTINUE', `${mode}: pause menu can resume`);
   assert.equal(pauseChoices.menu, 'BACK TO HOME', `${mode}: pause menu can exit`);
+  assert.equal(pauseChoices.canvasInert, true, `${mode}: paused gameplay is removed from keyboard and screen-reader navigation`);
+  assert.equal(pauseChoices.hudInert, true, `${mode}: the paused score HUD is inert`);
+  assert.equal(pauseChoices.pauseInert, false, `${mode}: the active pause dialog remains usable`);
+  assert.equal(pauseChoices.resultInert, true, `${mode}: the hidden results dialog stays inert while paused`);
+  await evaluate(`
+    (() => {
+      const menuButton = document.querySelector('.tanks-pause-menu');
+      menuButton.focus();
+      menuButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    })();
+  `);
+  assert.equal(await evaluate("document.activeElement.classList.contains('tanks-pause-continue')"), true,
+    `${mode}: Tab stays inside the pause dialog`);
+  await evaluate(`
+    (() => {
+      const continueButton = document.querySelector('.tanks-pause-continue');
+      continueButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    })();
+  `);
+  assert.equal(await evaluate("document.activeElement.classList.contains('tanks-pause-menu')"), true,
+    `${mode}: reverse Tab wraps inside the pause dialog`);
   await evaluate("document.querySelector('.tanks-pause-continue').click()");
   await waitFor("document.getElementById('otherPause').textContent === 'PAUSE'");
+  assert.equal(await evaluate("document.querySelector('.tanks-canvas').inert || document.querySelector('.tanks-hud').inert"), false,
+    `${mode}: resuming restores the game and HUD to keyboard navigation`);
+  assert.equal(await evaluate("document.activeElement.classList.contains('tanks-canvas')"), true,
+    `${mode}: Continue returns keyboard focus to the game`);
+  if (mode === 'battle') {
+    await evaluate("window.dispatchEvent(new Event('blur'))");
+    await waitFor("document.getElementById('otherPause').textContent === 'RESUME'");
+    await evaluate("window.dispatchEvent(new Event('focus'))");
+    await waitFor("document.getElementById('otherPause').textContent === 'PAUSE'");
+    assert.equal(await evaluate("document.activeElement.classList.contains('tanks-canvas')"), true,
+      'returning to the app restores match focus after an automatic pause');
+  }
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
   await waitFor("document.getElementById('otherPause').textContent === 'RESUME'");
   await evaluate("document.querySelector('.tanks-pause-menu').click()");
@@ -93,8 +143,16 @@ app.whenReady().then(async () => {
     show: false,
     width: 1440,
     height: 900,
-    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false }
+    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false,
+      preload: path.join(__dirname, '..', 'preload.js') }
   });
+  const testUpdateState = {
+    supported: false, status: 'unsupported', currentVersion: expectedAppVersion,
+    version: null, percent: 0, transferred: 0, total: 0, bytesPerSecond: 0, errorMessage: ''
+  };
+  ipcMain.handle('tanks:get-update-state', () => ({ ...testUpdateState }));
+  ipcMain.handle('tanks:check-for-updates', () => ({ ...testUpdateState }));
+  ipcMain.handle('tanks:install-update', () => ({ ...testUpdateState }));
   windowRef.webContents.setBackgroundThrottling(false);
   windowRef.webContents.on('render-process-gone', (_event, details) => failures.push(`Renderer exited: ${details.reason}`));
   windowRef.webContents.on('console-message', (...args) => {
@@ -110,6 +168,35 @@ app.whenReady().then(async () => {
   try {
     await windowRef.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
     await waitFor('Boolean(window.tanksCollection)');
+    await waitFor("document.getElementById('currentVersion').textContent !== '—'");
+    assert.equal(await evaluate("document.getElementById('currentVersion').textContent"), expectedAppVersion,
+      'Settings shows the current app version supplied by Electron');
+    assert.equal(await evaluate("document.getElementById('updateStatus').getAttribute('aria-live')"), 'polite',
+      'update status changes are announced without interrupting the player');
+    windowRef.webContents.send('tanks:update-state', {
+      supported: true, status: 'downloading', currentVersion: expectedAppVersion,
+      version: '9.9.9', percent: 37.5, transferred: 3 * 1024 * 1024,
+      total: 8 * 1024 * 1024, bytesPerSecond: 1024 * 1024
+    });
+    await waitFor("document.getElementById('updateStatus').textContent === 'Downloading version 9.9.9'");
+    assert.equal(await evaluate("document.getElementById('updatePercent').textContent"), '38%',
+      'Settings rounds update progress for the visible percentage');
+    assert.equal(await evaluate("document.getElementById('updateProgressBar').style.width"), '37.5%',
+      'Settings progress bar tracks the measured download percentage');
+    assert.equal(await evaluate("document.getElementById('updateProgressDetail').textContent"), '3.0 MB of 8.0 MB · 1.0 MB/s',
+      'Settings shows downloaded size and transfer speed');
+    windowRef.webContents.send('tanks:update-state', {
+      supported: true, status: 'ready', currentVersion: expectedAppVersion,
+      version: '9.9.9', percent: 100, transferred: 8 * 1024 * 1024,
+      total: 8 * 1024 * 1024, bytesPerSecond: 0
+    });
+    await waitFor("document.getElementById('updateAction').textContent === 'Restart and install'");
+    assert.equal(await evaluate("document.getElementById('updateProgressBar').style.width"), '100%',
+      'Settings marks a fully downloaded update as ready');
+    windowRef.webContents.send('tanks:update-state', {
+      supported: false, status: 'unsupported', currentVersion: expectedAppVersion,
+      version: null, percent: 0, transferred: 0, total: 0, bytesPerSecond: 0
+    });
     windowRef.show();
     windowRef.focus();
     await evaluate(`
@@ -125,6 +212,21 @@ app.whenReady().then(async () => {
       window.addEventListener('error', event => window.__soakErrors.push(event.message));
       window.addEventListener('unhandledrejection', event => window.__soakErrors.push(String(event.reason)));
       localStorage.clear();
+      const focusedCount = document.getElementById('tanksBotCount');
+      focusedCount.focus();
+      focusedCount.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      document.querySelector('[data-game="survival"]').focus();
+      document.querySelector('[data-game="survival"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    `);
+    assert.equal(await evaluate("document.getElementById('otherGameScreen').classList.contains('is-hidden')"), true,
+      'Enter on a setting or mode button does not launch a match unexpectedly');
+    await evaluate(`
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    `);
+    await waitFor("!document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+    await evaluate("window.tanksCollection.returnToSetup()");
+    await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+    await evaluate(`
       document.querySelector('[data-count="1"]').click();
       const volume = document.getElementById('soundVolume');
       volume.value = '42';
@@ -164,6 +266,63 @@ app.whenReady().then(async () => {
     assert.equal(await evaluate("document.getElementById('speedBoostStrength').value"), '150', 'Speed power-up strength survives relaunch');
     assert.equal(await evaluate("document.getElementById('payloadSpeed').value"), '125', 'Payload speed survives relaunch');
     assert.equal(await evaluate("document.getElementById('soulWeight').value"), '9', 'Soul weight survives relaunch');
+    await windowRef.setSize(980, 700);
+    await pause(150);
+    assert.equal(await evaluate("document.querySelector('.setup-bar').getBoundingClientRect().height >= 100"), true,
+      'mode buttons move to a roomy second row in narrower windows');
+    assert.equal(await evaluate("document.getElementById('gameModeMenu').scrollWidth <= document.getElementById('gameModeMenu').clientWidth"), true,
+      'all seven mode buttons fit across the second row at the app minimum width');
+    await evaluate("document.querySelector('[data-game=\"survival\"]').click()");
+    await pause(50);
+    const minimumWindowLayouts = await evaluate(`(async () => {
+      const layouts = [];
+      for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soul', 'payload', 'practice']) {
+        const fields = document.querySelector('#tanksSettings .setup-fields');
+        fields.scrollTop = 48;
+        document.querySelector('[data-game="' + mode + '"]').click();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const panel = document.getElementById('tanksSettings');
+        const button = document.getElementById('startButton');
+        layouts.push({ mode, panelBottom: panel.getBoundingClientRect().bottom,
+          mainBottom: document.getElementById('setupMain').getBoundingClientRect().bottom,
+          buttonBottom: button.getBoundingClientRect().bottom,
+          fieldsHeight: fields.clientHeight, fieldsScrollHeight: fields.scrollHeight,
+          fieldsScrollTop: fields.scrollTop });
+      }
+      document.querySelector('[data-game="battle"]').click();
+      return layouts;
+    })()`);
+    assert.ok(minimumWindowLayouts.every(layout => layout.panelBottom <= layout.mainBottom + 1
+      && layout.buttonBottom <= layout.panelBottom + 1 && layout.fieldsHeight > 0),
+    'all mode settings keep their Play button visible at the minimum supported window height');
+    assert.ok(minimumWindowLayouts.some(layout => layout.fieldsScrollHeight > layout.fieldsHeight),
+      'long setup options scroll in their own panel while Play stays fixed');
+    assert.ok(minimumWindowLayouts.every(layout => layout.fieldsScrollTop === 0),
+      'switching between modes returns the settings panel to its top');
+    await windowRef.setSize(600, 800);
+    await pause(150);
+    assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true,
+      'the setup screen avoids accidental horizontal page overflow on narrow windows');
+    assert.equal(await evaluate("document.getElementById('gameModeMenu').scrollWidth > document.getElementById('gameModeMenu').clientWidth"), true,
+      'the mode picker becomes horizontally scrollable on a small window');
+    await evaluate("document.querySelector('[data-game=\"practice\"]').click()");
+    const lastModeVisibility = await evaluate(`(async () => {
+      const nav = document.getElementById('gameModeMenu');
+      const tab = nav.querySelector('[data-game="practice"]');
+      const deadline = performance.now() + 1500;
+      while (performance.now() < deadline) {
+        const navRect = nav.getBoundingClientRect();
+        const tabRect = tab.getBoundingClientRect();
+        if (tabRect.left >= navRect.left - 1 && tabRect.right <= navRect.right + 1) return true;
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+      return false;
+    })()`);
+    assert.equal(lastModeVisibility, true, 'selecting a mode scrolls its tab fully into view on a narrow window');
+    await evaluate("document.querySelector('[data-game=\"battle\"]').click()");
+    await pause(250);
+    await windowRef.setSize(1440, 900);
+    await pause(150);
     assert.equal(await evaluate("document.querySelectorAll('.range-default-mark').length"), 9, 'every Settings slider marks its default');
     assert.equal(await evaluate("document.getElementById('shotCooldownToggle').getAttribute('aria-checked')"), 'false', 'shot cooldown setting survives relaunch');
     assert.equal(await evaluate("document.getElementById('tankColoredBulletsToggle').getAttribute('aria-checked')"), 'true', 'bullet-color setting survives relaunch');
@@ -210,9 +369,48 @@ app.whenReady().then(async () => {
       'Practice starts without bots');
     await evaluate(`
       document.querySelector('.tanks-practice-toggle').click();
+    `);
+    assert.equal(await evaluate("document.activeElement.id"), 'tanksPracticePlayer',
+      'opening Practice tools moves keyboard focus into the panel');
+    await evaluate("document.getElementById('tanksPracticePlayer').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    assert.equal(await evaluate("document.querySelector('.tanks-pause-overlay').classList.contains('is-hidden')"), true,
+      'Escape remains available to an open Practice selector');
+    assert.equal(await evaluate("document.getElementById('otherPause').textContent"), 'PAUSE',
+      'Escape on a Practice selector does not pause the match unexpectedly');
+    const practiceButtonMovement = await evaluate(`(async () => {
+      await new Promise(resolve => setTimeout(resolve, 1700));
+      const before = window.tanksCollection.getRuntimeSnapshot().tanks[0];
+      const toolButton = document.querySelector('[data-practice-power="shield"]');
+      toolButton.focus();
+      toolButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', bubbles: true, cancelable: true }));
+      await new Promise(resolve => setTimeout(resolve, 120));
+      toolButton.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW', bubbles: true }));
+      const after = window.tanksCollection.getRuntimeSnapshot().tanks[0];
+      return { xDelta: after.x - before.x, yDelta: after.y - before.y };
+    })()`);
+    assert.deepEqual(practiceButtonMovement, { xDelta: 0, yDelta: 0 },
+      'game controls never leak through when a Practice tool button has focus');
+    await evaluate("document.querySelector('.tanks-practice-close').click()");
+    assert.equal(await evaluate("document.activeElement.classList.contains('tanks-practice-toggle')"), true,
+      'closing Practice tools returns keyboard focus to its toggle');
+    await evaluate(`
+      document.querySelector('.tanks-practice-toggle').click();
       document.querySelector('[data-practice-power="railgun"]').click();
       document.querySelector('.tanks-practice-add-target').click();
     `);
+    const practiceKeyboard = await evaluate(`(() => {
+      const selector = document.getElementById('tanksPracticePlayer');
+      selector.focus();
+      const arrow = new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true });
+      selector.dispatchEvent(arrow);
+      const power = document.querySelector('[data-practice-power="shield"]');
+      power.focus();
+      const space = new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true });
+      power.dispatchEvent(space);
+      return { arrowDefaultPrevented: arrow.defaultPrevented, spaceDefaultPrevented: space.defaultPrevented };
+    })()`);
+    assert.deepEqual(practiceKeyboard, { arrowDefaultPrevented: false, spaceDefaultPrevented: false },
+      'practice selectors and buttons keep their native keyboard controls');
     const practiceSnapshot = await evaluate('window.tanksCollection.getRuntimeSnapshot()');
     assert.equal(practiceSnapshot.tanks.filter(tank => tank.practiceDummy).length, 1,
       'Practice adds a stationary target tank');
@@ -249,7 +447,7 @@ app.whenReady().then(async () => {
       'solo Flag Capture supplies an opposing bot');
     const ctfUntil = Date.now() + (Number(process.env.TANKS_CTF_SOAK_SECONDS) || 40) * 1000;
     let ctfScore = ['0', '0'];
-    while (Date.now() < ctfUntil && ctfScore.every(score => score === '0')) {
+    while (Date.now() < ctfUntil && Number(ctfScore[1]) === 0) {
       await pause(1000);
       ctfScore = await evaluate("Array.from(document.querySelectorAll('.tanks-player-score')).map(node => node.textContent)");
       if (process.env.TANKS_CTF_DEBUG === '1') {
@@ -258,14 +456,104 @@ app.whenReady().then(async () => {
       assert.equal(await evaluate("(window.__soakErrors || []).length"), 0, 'Flag Capture AI runs without renderer exceptions');
     }
     const ctfSnapshot = await evaluate('window.tanksCollection.getRuntimeSnapshot()');
-    assert.ok(ctfScore.some(score => Number(score) > 0),
-      `Flag Capture bots failed to complete a capture during the ${Number(process.env.TANKS_CTF_SOAK_SECONDS) || 40}s solo soak (scores: ${ctfScore.join(', ')}; state: ${JSON.stringify(ctfSnapshot)})`);
+    assert.ok(Number(ctfScore[1]) > 0,
+      `Flag Capture bot failed to complete a capture during the ${Number(process.env.TANKS_CTF_SOAK_SECONDS) || 40}s solo soak (scores: ${ctfScore.join(', ')}; state: ${JSON.stringify(ctfSnapshot)})`);
+    await evaluate("document.getElementById('otherBack').click()");
+    await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+
+    await evaluate(`
+      document.querySelector('[data-game="payload"]').click();
+      document.querySelector('[data-count="1"]').click();
+      document.getElementById('startButton').click();
+    `);
+    await waitFor("document.querySelector('.tanks-game[data-mode=\"payload\"]')");
+    const payloadUntil = Date.now() + (Number(process.env.TANKS_PAYLOAD_SOAK_SECONDS) || 45) * 1000;
+    let payloadProgress = ['0%', '0%'];
+    while (Date.now() < payloadUntil && payloadProgress.every(score => score === '0%')) {
+      await pause(1000);
+      payloadProgress = await evaluate("Array.from(document.querySelectorAll('.tanks-player-score')).map(node => node.textContent)");
+      if (process.env.TANKS_PAYLOAD_DEBUG === '1') {
+        console.log(`Payload state: ${JSON.stringify(await evaluate('window.tanksCollection.getRuntimeSnapshot()'))}`);
+      }
+      assert.equal(await evaluate("(window.__soakErrors || []).length"), 0, 'Payload AI runs without renderer exceptions');
+    }
+    assert.ok(payloadProgress.some(score => Number.parseInt(score, 10) > 0),
+      `Payload bots failed to move the cart during the ${Number(process.env.TANKS_PAYLOAD_SOAK_SECONDS) || 45}s solo soak (progress: ${payloadProgress.join(', ')})`);
+    await evaluate("document.getElementById('otherBack').click()");
+    await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+
+    await evaluate(`
+      document.querySelector('[data-game="hill"]').click();
+      document.querySelector('[data-count="1"]').click();
+      const bots = document.getElementById('tanksBotCount');
+      bots.value = '1';
+      bots.dispatchEvent(new Event('input', { bubbles: true }));
+      bots.dispatchEvent(new Event('change', { bubbles: true }));
+      const duration = document.getElementById('objectiveMatchDuration');
+      duration.value = '30';
+      duration.dispatchEvent(new Event('input', { bubbles: true }));
+      duration.dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('startButton').click();
+    `);
+    await waitFor("document.querySelector('.tanks-game[data-mode=\"hill\"]')");
+    await waitFor("!document.querySelector('.tanks-overlay').classList.contains('is-hidden')", 36000);
+    assert.equal(await evaluate("document.querySelector('.tanks-game').classList.contains('has-result')"), true,
+      'finished matches mark their result state');
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.tanks-hud')).visibility"), 'hidden',
+      'the live scoreboard clears away while final results are shown');
+    assert.equal(await evaluate("document.getElementById('otherPause').disabled"), true,
+      'Pause is disabled when the match has ended');
+    assert.equal(await evaluate("document.getElementById('otherPause').hidden"), true,
+      'the top-bar Pause control clears away on the results screen');
+    assert.equal(await evaluate("document.getElementById('otherRestart').hidden"), true,
+      'the top-bar Restart control clears away so Play Again is the single restart action');
+    assert.equal(await evaluate("document.querySelector('.tanks-canvas').inert"), true,
+      'finished matches remove gameplay from keyboard and screen-reader navigation');
+    assert.equal(await evaluate("document.querySelector('.tanks-overlay').inert"), false,
+      'the results dialog remains available');
+    const resultLabels = await evaluate("Array.from(document.querySelectorAll('.tanks-final-player')).map(node => node.textContent)");
+    assert.ok(resultLabels.includes('PLAYER 1') && resultLabels.some(label => label.startsWith('BOT ')),
+      'result cards identify the local player and bot separately');
+    assert.equal(await evaluate("document.activeElement.classList.contains('tanks-result-button')"), true,
+      'finished matches move keyboard focus to Play Again');
+    await evaluate(`
+      (() => {
+        const playAgain = document.querySelector('.tanks-result-button');
+        const back = document.querySelector('.tanks-result-menu-button');
+        playAgain.focus();
+        playAgain.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      })();
+    `);
+    assert.equal(await evaluate("document.activeElement.classList.contains('tanks-final-grid')"), true,
+      'Tab can reach and scroll the final player lineup');
+    await evaluate(`
+      (() => {
+        const back = document.querySelector('.tanks-result-menu-button');
+        back.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+      })();
+    `);
+    assert.equal(await evaluate("document.activeElement.classList.contains('tanks-result-button')"), true,
+      'keyboard focus stays within the results dialog');
+    await evaluate("document.querySelector('.tanks-result-button').click()");
+    await waitFor("document.querySelector('.tanks-overlay').classList.contains('is-hidden')");
+    assert.equal(await evaluate("document.querySelector('.tanks-game').classList.contains('has-result')"), false,
+      'Play Again clears the finished-match layout');
+    assert.equal(await evaluate("document.getElementById('otherPause').disabled"), false,
+      'Pause is ready again after a new match starts');
+    assert.equal(await evaluate("document.getElementById('otherPause').hidden"), false,
+      'Pause returns when Play Again starts a new match');
+    assert.equal(await evaluate("document.getElementById('otherRestart').hidden"), false,
+      'Restart returns when Play Again starts a new match');
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.tanks-hud')).visibility"), 'visible',
+      'the live scoreboard returns during the next match');
     await evaluate("document.getElementById('otherBack').click()");
     await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
 
     await evaluate(`
       document.querySelector('[data-game="battle"]').click();
       document.getElementById('startButton').click();
+      if (document.getElementById('otherPause').disabled || document.getElementById('otherPause').hidden
+        || document.getElementById('otherRestart').hidden) throw new Error('top-bar actions did not reset after returning home');
       const canvas = document.querySelector('.tanks-canvas');
       canvas.dispatchEvent(new Event('contextlost', { cancelable: true }));
     `);
@@ -278,12 +566,20 @@ app.whenReady().then(async () => {
       'recovery keeps a safe way back to setup');
     assert.equal(await evaluate("document.querySelector('.tanks-pause-continue').disabled"), true,
       'canvas recovery waits for the display context to return');
+    assert.equal(await evaluate("document.activeElement.classList.contains('tanks-pause-menu')"), true,
+      'recovery focuses the available Back to Home action while restart is unavailable');
+    assert.equal(await evaluate("document.querySelector('.tanks-canvas').inert"), true,
+      'recovery prevents interaction with the paused game');
     await evaluate("document.querySelector('.tanks-canvas').dispatchEvent(new Event('contextrestored'))");
     assert.equal(await evaluate("document.querySelector('.tanks-pause-continue').disabled"), false,
       'canvas recovery enables restart after context restoration');
+    assert.equal(await evaluate("document.querySelector('.tanks-canvas').width === Math.round(1200 * Number(document.querySelector('.tanks-canvas').dataset.pixelRatio))"), true,
+      'canvas recovery keeps the selected high-DPI render scale');
     await evaluate("document.querySelector('.tanks-pause-continue').click()");
     await waitFor("document.querySelector('.tanks-pause-overlay').classList.contains('is-hidden')");
     await waitFor("document.getElementById('otherPause').textContent === 'PAUSE'");
+    assert.equal(await evaluate("document.querySelector('.tanks-canvas').inert"), false,
+      'restarting after display recovery restores gameplay access');
     await evaluate("document.getElementById('otherBack').click()");
     await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
 
@@ -312,6 +608,38 @@ app.whenReady().then(async () => {
       assert.deepEqual(gameState.errors, [], 'no renderer exceptions during play');
       if (failures.length) throw new Error(failures.join('\n'));
     }
+    await evaluate(`
+      document.getElementById('otherBack').click();
+    `);
+    await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+    await evaluate(`
+      (() => {
+        document.querySelector('[data-game="battle"]').click();
+        document.querySelector('[data-count="1"]').click();
+        const bots = document.getElementById('tanksBotCount');
+        bots.value = '24';
+        bots.dispatchEvent(new Event('input', { bubbles: true }));
+        bots.dispatchEvent(new Event('change', { bubbles: true }));
+        const rounds = document.getElementById('battleRoundsToWin');
+        rounds.value = '1';
+        rounds.dispatchEvent(new Event('input', { bubbles: true }));
+        rounds.dispatchEvent(new Event('change', { bubbles: true }));
+        document.getElementById('startButton').click();
+      })();
+    `);
+    await waitFor("!document.querySelector('.tanks-overlay').classList.contains('is-hidden')", 120000);
+    const crowdedResult = await evaluate(`({
+      cards: document.querySelectorAll('.tanks-final-card').length,
+      humans: document.querySelectorAll('.tanks-final-card.is-human').length,
+      bots: document.querySelectorAll('.tanks-final-card.is-bot').length,
+      headline: document.querySelector('.tanks-result-title').textContent,
+      winner: document.querySelector('.tanks-final-card.is-winner .tanks-final-player')?.textContent || ''
+    })`);
+    assert.equal(crowdedResult.cards, 25, 'a 24-bot match renders every player in the final lineup');
+    assert.equal(crowdedResult.humans, 1, 'the large final lineup retains the local player marker');
+    assert.equal(crowdedResult.bots, 24, 'the large final lineup marks every bot correctly');
+    assert.equal(crowdedResult.headline, `${crowdedResult.winner} WINS`,
+      'the 24-bot winner banner uses the same human or bot identity as the winning card');
     console.log(`Electron gameplay soak passed: all modes, Practice, Hard Survival, pause/settings persistence, and ${soakSeconds}s with 24 bots.`);
   } catch (error) {
     failures.push(error.stack || String(error));

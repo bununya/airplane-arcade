@@ -37,24 +37,25 @@
       </div>
 
       <section id="tanksSettings" class="setup-panel" aria-label="Match settings">
-        <div id="modeSummary" class="mode-summary">
-          <span id="modeEyebrow" class="setting-title">BATTLE</span>
-          <span id="modeDescription">Play free-for-all or team battles with friends and bots.</span>
-          <div id="survivalRecord" class="survival-record is-hidden" aria-label="Survival high score"></div>
-          <div id="practiceModeOptions" class="practice-mode-options is-hidden" role="group" aria-label="Choose practice scenario">
-            <button type="button" class="practice-mode-button selected" data-practice-mode="battle" aria-pressed="true">BATTLE</button>
-            <button type="button" class="practice-mode-button" data-practice-mode="survival" aria-pressed="false">SURVIVAL</button>
-            <button type="button" class="practice-mode-button" data-practice-mode="hill" aria-pressed="false">GLADIATOR</button>
-            <button type="button" class="practice-mode-button" data-practice-mode="ctf" aria-pressed="false">FLAG CAPTURE</button>
-            <button type="button" class="practice-mode-button" data-practice-mode="soul" aria-pressed="false">SOUL HUNTER</button>
-            <button type="button" class="practice-mode-button" data-practice-mode="payload" aria-pressed="false">PAYLOAD</button>
-            <button type="button" class="practice-mode-button" data-practice-mode="dodge" aria-pressed="false">BULLET DODGE</button>
-          </div>
-          <div id="practiceDodgeSetting" class="practice-dodge-setting is-hidden">
-            <label class="audio-volume-label" for="practiceDodgeRate">BULLETS PER SECOND <strong id="practiceDodgeRateValue">2</strong></label>
-            <input id="practiceDodgeRate" type="range" min="1" max="12" step="1" value="2" aria-label="Practice bullets per second">
-            <div class="range-ends"><span>1 / SEC</span><span>12 / SEC</span></div>
-          </div>
+        <div class="setup-fields">
+          <div id="modeSummary" class="mode-summary">
+            <span id="modeEyebrow" class="setting-title">BATTLE</span>
+            <span id="modeDescription">Play free-for-all or team battles with friends and bots.</span>
+            <div id="survivalRecord" class="survival-record is-hidden" aria-label="Survival high score"></div>
+            <div id="practiceModeOptions" class="practice-mode-options is-hidden" role="group" aria-label="Choose practice scenario">
+              <button type="button" class="practice-mode-button selected" data-practice-mode="battle" aria-pressed="true">BATTLE</button>
+              <button type="button" class="practice-mode-button" data-practice-mode="survival" aria-pressed="false">SURVIVAL</button>
+              <button type="button" class="practice-mode-button" data-practice-mode="hill" aria-pressed="false">GLADIATOR</button>
+              <button type="button" class="practice-mode-button" data-practice-mode="ctf" aria-pressed="false">FLAG CAPTURE</button>
+              <button type="button" class="practice-mode-button" data-practice-mode="soul" aria-pressed="false">SOUL HUNTER</button>
+              <button type="button" class="practice-mode-button" data-practice-mode="payload" aria-pressed="false">PAYLOAD</button>
+              <button type="button" class="practice-mode-button" data-practice-mode="dodge" aria-pressed="false">BULLET DODGE</button>
+            </div>
+            <div id="practiceDodgeSetting" class="practice-dodge-setting is-hidden">
+              <label class="audio-volume-label" for="practiceDodgeRate">BULLETS PER SECOND <strong id="practiceDodgeRateValue">2</strong></label>
+              <input id="practiceDodgeRate" type="range" min="1" max="12" step="1" value="2" aria-label="Practice bullets per second">
+              <div class="range-ends"><span>1 / SEC</span><span>12 / SEC</span></div>
+            </div>
         </div>
 
         <div id="survivalDifficultySetting" class="setting-block survival-difficulty-setting is-hidden">
@@ -118,7 +119,7 @@
           <div class="tanks-control-row is-hidden" data-third-player><span>PLAYER 3</span><div class="tanks-color-picker"><i class="tanks-color-chip" data-color-chip="2"></i><select class="tanks-color-select" data-player-color="2" aria-label="Player 3 color"></select></div><select class="tanks-control-select" data-player-control="2" aria-label="Player 3 controls"><option value="wasd">WASD + Q</option><option value="arrows">ARROWS + SPACE</option><option value="mouse" selected>MOUSE + CLICK</option></select></div>
           <span id="tanksMouseHint" class="tanks-mouse-hint is-hidden">Move toward cursor · click to fire</span>
         </div>
-
+        </div>
         <button id="startButton" class="play-button" type="button">PLAY BATTLE <span>↗</span></button>
       </section>
     </main>
@@ -128,7 +129,7 @@
         <div class="settings-heading"><div><span class="setting-title">TANKS</span><h1>Settings</h1></div><button id="settingsBack" class="settings-back-button" type="button">← BACK</button></div>
         <section class="update-section" aria-labelledby="updateHeading">
           <div class="update-title-row"><div><span class="setting-title">APP</span><h2 id="updateHeading">Updates</h2></div><span class="version-pill">VERSION <b id="currentVersion">—</b></span></div>
-          <div class="update-status-row"><span id="updateStatus" class="update-status">Checking update status</span><span id="updatePercent" class="update-percent"></span></div>
+          <div class="update-status-row"><span id="updateStatus" class="update-status" role="status" aria-live="polite" aria-atomic="true">Checking update status</span><span id="updatePercent" class="update-percent"></span></div>
           <div id="updateProgressWrap" class="update-progress-wrap is-hidden"><div class="update-progress-track" role="progressbar" aria-label="Update download progress" aria-valuemin="0" aria-valuemax="100"><span id="updateProgressBar" class="update-progress-bar"></span></div><div id="updateProgressDetail" class="update-progress-detail"></div></div>
           <p id="updateMessage" class="update-message">Tanks checks for stable updates automatically.</p>
           <button id="updateAction" class="update-action" type="button">Check for updates</button>

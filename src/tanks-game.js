@@ -736,6 +736,18 @@ function roundedRect(ctx, x, y, width, height, radius) {
   ctx.roundRect(x, y, width, height, radius);
 }
 
+function prepareCanvas(canvas, logicalWidth, logicalHeight) {
+  const pixelRatio = Math.min(2, Math.max(1, Number(window.devicePixelRatio) || 1));
+  const pixelWidth = Math.round(logicalWidth * pixelRatio);
+  const pixelHeight = Math.round(logicalHeight * pixelRatio);
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+  canvas.dataset.pixelRatio = String(pixelRatio);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  return { ctx, pixelRatio };
+}
+
 function drawBoard(ctx, maze) {
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   ctx.fillStyle = '#c6c6c6';
@@ -1690,7 +1702,7 @@ function drawPowerup(ctx, powerup) {
 
 function drawTanksPreview(canvas, sizeName = 'classic', playerCount = 2, botCount = 0, humanColorIndices = [], options = {}) {
   if (!canvas) return;
-  const ctx = canvas.getContext('2d');
+  const { ctx } = prepareCanvas(canvas, WIDTH, HEIGHT);
   const totalPlayers = playerCount + botCount;
   const mazePlayers = options.survival ? playerCount + MAX_SURVIVAL_BOTS : totalPlayers;
   const seed = Number.isFinite(Number(options.mapSeed)) ? Number(options.mapSeed) : 0x54a91c3d;
@@ -1773,6 +1785,10 @@ function resultEntriesForMatch(tanks, survivalMode) {
 
 function resultDisplayName(tank, index, humanPlayerCount) {
   return tank.isBot ? `BOT ${index - humanPlayerCount + 1}` : `PLAYER ${index + 1}`;
+}
+
+function resultWinnerLabel(tank, index, humanPlayerCount) {
+  return `${resultDisplayName(tank, index, humanPlayerCount)} WINS`;
 }
 
 function bulletSpeedFor(tank, baseSpeed, type = 'normal') {
@@ -2625,7 +2641,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   root.dataset.botCount = String(botCount);
   root.innerHTML = [
     '<div class="tanks-stage">',
-    '<canvas class="tanks-canvas" width="1200" height="600" role="application" aria-roledescription="tank game" aria-label="Tanks match. Use the selected controls to move and shoot. Press P or Escape to pause."></canvas>',
+    '<canvas class="tanks-canvas" width="1200" height="600" tabindex="0" role="application" aria-roledescription="tank game" aria-label="Tanks match. Use the selected controls to move and shoot. Press P or Escape to pause."></canvas>',
     practiceToolsMarkup,
     '<div class="tanks-round-message" role="status" aria-live="polite"></div>',
     '<div class="tanks-pause-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="tanksPauseTitle" aria-describedby="tanksPauseMessage"><div class="tanks-pause-card"><span class="tanks-pause-kicker">MATCH PAUSED</span><strong id="tanksPauseTitle">Paused</strong><p id="tanksPauseMessage" class="tanks-pause-message"></p><div class="tanks-pause-actions"><button class="tanks-pause-continue" type="button">CONTINUE</button><button class="tanks-pause-menu" type="button">BACK TO HOME</button></div></div></div>',
@@ -2641,10 +2657,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   mount.replaceChildren(root);
 
   const $ = (selector) => root.querySelector(selector);
+  const stage = $('.tanks-stage');
   const canvas = $('.tanks-canvas');
+  const { pixelRatio: canvasPixelRatio } = prepareCanvas(canvas, WIDTH, HEIGHT);
   const ctx = canvas.getContext('2d');
   const overlay = $('.tanks-overlay');
   const pauseOverlay = $('.tanks-pause-overlay');
+  const hud = $('.tanks-hud');
   const pauseContinueButton = $('.tanks-pause-continue');
   const pauseMenuButton = $('.tanks-pause-menu');
   const pauseKicker = $('.tanks-pause-kicker');
@@ -2664,6 +2683,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const practiceDodgeSlider = $('#tanksPracticeDodgeRate');
   const matchClockNode = document.getElementById('otherGameClock');
   const scoreNodes = Array.from(root.querySelectorAll('.tanks-player-score'));
+  function setModalBackground(dialog = null) {
+    for (const child of stage.children) child.inert = Boolean(dialog && child !== dialog);
+    if (hud) hud.inert = Boolean(dialog);
+  }
   const keys = new Set();
   let tanks = createTanks(maze, playerCount, humanPlayerCount, humanColorIndices,
     { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices, objectiveMode, soccerMode, soulMode, payloadMode,
@@ -2741,7 +2764,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       || (matchStats[b.index]?.kills || 0) - (matchStats[a.index]?.kills || 0)
       || (matchStats[a.index]?.deaths || 0) - (matchStats[b.index]?.deaths || 0));
     const resultPortraits = [];
-    resultStats.innerHTML = `<div class="tanks-stats-heading">FINAL LINEUP</div><div class="tanks-final-grid ${entries.length > 8 ? 'is-crowded' : ''}">${entries.map(({ tank, index }, place) => {
+    resultStats.innerHTML = `<div class="tanks-stats-heading">FINAL LINEUP</div><div class="tanks-final-grid ${entries.length > 6 ? 'is-crowded' : ''}" tabindex="0" role="region" aria-label="Final lineup">${entries.map(({ tank, index }, place) => {
       const palette = PALETTES[tank.paletteIndex] || PALETTES[0];
       const label = resultDisplayName(tank, index, humanPlayerCount);
       const stats = matchStats[index] || { points: 0, kills: 0, deaths: 0, aliveSeconds: 0, roundsWon: 0, flagsCaptured: 0, hillSeconds: 0, goals: 0, soulsBanked: 0, payloadSeconds: 0 };
@@ -2757,7 +2780,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
           : gameOptions.mode === 'hill' ? [['HILL', formatStatsTime(stats.hillSeconds)], ['KILLS', stats.kills]]
             : survivalMode ? [['DEATHS', stats.deaths], ['TIME', formatStatsTime(stats.aliveSeconds)]]
               : [['KILLS', stats.kills], ['DEATHS', stats.deaths]];
-      return `<article class="tanks-final-card ${isWinner ? 'is-winner' : ''}" style="--tank-color:${palette.base};--tank-light:${palette.light};--tank-dark:${palette.dark}" aria-label="${label}, ${scoreLabel} ${scoreValue}, ${stats.kills} kills">
+      return `<article class="tanks-final-card ${isWinner ? 'is-winner' : ''} ${tank.isBot ? 'is-bot' : 'is-human'}" style="--tank-color:${palette.base};--tank-light:${palette.light};--tank-dark:${palette.dark}" aria-label="${label}, ${scoreLabel} ${scoreValue}, ${stats.kills} kills">
         <div class="tanks-final-rank">${isWinner ? '★ WINNER' : `#${place + 1}`}</div>
         <canvas class="tanks-final-tank" data-result-tank="${index}" width="122" height="100" aria-hidden="true"></canvas>
         <div class="tanks-final-player">${label}</div>
@@ -2767,12 +2790,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     }).join('')}</div>`;
     for (const { tank, index } of resultPortraits) {
       const canvas = resultStats.querySelector(`[data-result-tank="${index}"]`);
-      const ctx = canvas?.getContext('2d');
+      if (!canvas) continue;
+      const { ctx } = prepareCanvas(canvas, 122, 100);
       if (!ctx) continue;
       drawTank(ctx, {
         ...tank,
-        x: canvas.width / 2,
-        y: canvas.height / 2 + 1,
+        x: 61,
+        y: 51,
         angle: 0,
         scale: 1.3,
         radius: TANK_RADIUS * 1.3,
@@ -2797,10 +2821,17 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     else if (leader?.playerIndex !== undefined) accent = PALETTES[tanks[leader.playerIndex]?.paletteIndex ?? 0]?.light || accent;
     resultCard.style.setProperty('--result-accent', accent);
     renderResultStats(leader);
+    root.classList.add('has-result');
+    const externalPause = document.getElementById('otherPause');
+    const externalRestart = document.getElementById('otherRestart');
+    externalPause?.setAttribute('disabled', '');
+    if (externalPause) externalPause.hidden = true;
+    if (externalRestart) externalRestart.hidden = true;
     overlay.classList.remove('is-hidden');
     pauseOverlay.classList.add('is-hidden');
+    setModalBackground(overlay);
     setRoundMessage('', 'tanks-round-message');
-    if (document.hasFocus()) resultButton.focus();
+    resultButton.focus({ preventScroll: true });
   }
 
   function showCrashRecovery() {
@@ -2817,8 +2848,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     pauseContinueButton.disabled = canvasContextLost;
     pauseOverlay.classList.add('is-recovery');
     pauseOverlay.classList.remove('is-hidden');
+    setModalBackground(pauseOverlay);
     reportPauseState(true);
-    if (document.hasFocus()) pauseContinueButton.focus();
+    (pauseContinueButton.disabled ? pauseMenuButton : pauseContinueButton).focus({ preventScroll: true });
   }
 
   function nextPowerSpawnDelay() {
@@ -2875,7 +2907,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const winner = winners.length === 1 ? winners[0] : null;
     const winnerLabel = winner === null ? 'DRAW'
       : teamMode ? winner === 0 ? 'YOUR TEAM WINS' : `TEAM ${winner + 1} WINS`
-        : tanks[winner]?.isBot ? `BOT ${winner - humanPlayerCount + 1} WINS` : `PLAYER ${winner + 1} WINS`;
+        : resultWinnerLabel(tanks[winner], winner, humanPlayerCount);
     showResult(winnerLabel, 'MATCH COMPLETE', winner === null ? null
       : teamMode ? { teamIndex: winner } : { playerIndex: winner });
   }
@@ -2886,7 +2918,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     bullets = [];
     keys.clear();
     mouseDown = false;
-    const label = teamMode ? `TEAM ${winner + 1} WINS` : `PLAYER ${winner + 1} WINS`;
+    const label = teamMode ? `TEAM ${winner + 1} WINS`
+      : resultWinnerLabel(tanks[winner], winner, humanPlayerCount);
     showResult(label, `FIRST TO ${targetWins}`,
       teamMode ? { teamIndex: winner } : { playerIndex: winner });
   }
@@ -3626,6 +3659,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (!preserveCaptureMessage) captureMessageTimer = 0;
     setRoundMessage('', 'tanks-round-message');
     overlay.classList.add('is-hidden');
+    root.classList.remove('has-result');
+    const externalPause = document.getElementById('otherPause');
+    const externalRestart = document.getElementById('otherRestart');
+    externalPause?.removeAttribute('disabled');
+    if (externalPause) externalPause.hidden = false;
+    if (externalRestart) externalRestart.hidden = false;
     pauseOverlay.classList.add('is-hidden');
     pauseOverlay.classList.remove('is-recovery');
     pauseKicker.textContent = 'MATCH PAUSED';
@@ -3633,6 +3672,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     pauseMessage.textContent = '';
     pauseContinueButton.textContent = 'CONTINUE';
     isGamePaused = false;
+    setModalBackground(null);
     reportPauseState(false);
     lastFrame = 0;
     keys.clear();
@@ -3681,6 +3721,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     updateMatchClock();
     updateScore();
     beginRound();
+    canvas.focus({ preventScroll: true });
   }
 
   function respawnTank(index) {
@@ -3755,7 +3796,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       }
       if (objectiveMode && !payloadMode && killer && killer !== victim && killer.teamId !== victim.teamId) addTeamPoints(killer.teamIndex, 5, killerIndex);
       victim.respawnTimer = respawnDelaySeconds;
-      eliminationMessage = `PLAYER ${victimIndex + 1} DOWN`;
+      eliminationMessage = `${resultDisplayName(tanks[victimIndex], victimIndex, humanPlayerCount)} DOWN`;
       eliminationMessageTimer = .7;
       return;
     }
@@ -3797,15 +3838,16 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         updateScore();
         return;
       }
-      eliminationMessage = victimIndex >= humanPlayerCount ? 'BOT ELIMINATED'
-        : `PLAYER ${victimIndex + 1} DOWN · RETURNS NEXT WAVE`;
+      eliminationMessage = victimIndex >= humanPlayerCount
+        ? `${resultDisplayName(tanks[victimIndex], victimIndex, humanPlayerCount)} ELIMINATED`
+        : `${resultDisplayName(tanks[victimIndex], victimIndex, humanPlayerCount)} DOWN · RETURNS NEXT WAVE`;
       eliminationMessageTimer = .8;
       return;
     }
     if (teamMode) {
       const survivingTeams = [...new Set(alive.map((index) => tanks[index].teamId))];
       if (survivingTeams.length > 1) {
-        eliminationMessage = 'PLAYER ' + (victimIndex + 1) + ' ELIMINATED';
+        eliminationMessage = `${resultDisplayName(tanks[victimIndex], victimIndex, humanPlayerCount)} ELIMINATED`;
         eliminationMessageTimer = .8;
         return;
       }
@@ -3840,7 +3882,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       return;
     }
     if (alive.length > 1) {
-      eliminationMessage = 'PLAYER ' + (victimIndex + 1) + ' ELIMINATED';
+      eliminationMessage = `${resultDisplayName(tanks[victimIndex], victimIndex, humanPlayerCount)} ELIMINATED`;
       eliminationMessageTimer = .8;
       return;
     }
@@ -3892,6 +3934,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (!practicePanel || !practiceToggle) return;
     practicePanel.classList.toggle('is-hidden', !open);
     practiceToggle.setAttribute('aria-expanded', String(open));
+    if (open) {
+      const firstControl = practicePanel.querySelector('select:not(:disabled), input:not(:disabled)')
+        || practicePanel.querySelector('button:not(:disabled)');
+      firstControl?.focus();
+    } else {
+      practiceToggle.focus({ preventScroll: true });
+    }
   }
 
   function onPracticeToggle() {
@@ -5655,7 +5704,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         ? `WAVE ${survivalWave} CLEAR`
         : mapChangedInIntermission ? 'NEW MAP'
           : intermissionWinner === null ? 'DRAW' : teamMode ? 'TEAM ' + (intermissionWinner + 1) + ' WINS'
-            : 'P' + (intermissionWinner + 1) + ' LAST TANK', 'tanks-round-message visible is-result');
+            : `${resultDisplayName(tanks[intermissionWinner], intermissionWinner, humanPlayerCount)} LAST TANK`, 'tanks-round-message visible is-result');
     } else if (roundCountdown > 0 && !matchOver) {
       setRoundMessage(String(Math.ceil(roundCountdown * 2)), 'tanks-round-message visible is-countdown');
     } else if (eliminationMessageTimer > 0 && !matchOver) {
@@ -5682,6 +5731,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function onKeyDown(event) {
+    const target = event.target instanceof Element ? event.target : null;
+    const isTextControl = target?.closest('input, select, textarea, [contenteditable="true"]');
+    const isNativeButton = target?.closest('button, a[href], [role="button"]');
+    if (isTextControl || isNativeButton) return;
     if (!isGamePaused && !frameFailed && SUPPORTED_KEY_CODES.has(event.code)) {
       event.preventDefault();
       keys.add(event.code);
@@ -5718,6 +5771,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
   function onCanvasContextRestored() {
     canvasContextLost = false;
+    ctx.setTransform(canvasPixelRatio, 0, 0, canvasPixelRatio, 0, 0);
     if (frameFailed) {
       pauseContinueButton.disabled = false;
       pauseMessage.textContent = 'The display is ready. Restart the match to keep playing.';
@@ -5733,6 +5787,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     mouseDown = false;
     lastFrame = 0;
     pauseOverlay.classList.remove('is-hidden');
+    setModalBackground(pauseOverlay);
     reportPauseState(true);
     if (document.hasFocus()) pauseContinueButton.focus();
   }
@@ -5743,7 +5798,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     mouseDown = false;
     lastFrame = 0;
     pauseOverlay.classList.add('is-hidden');
+    setModalBackground(null);
     reportPauseState(false);
+    canvas.focus({ preventScroll: true });
     frameId = requestAnimationFrame(frame);
   }
   function togglePause() {
@@ -5757,8 +5814,37 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (gameOptions.ignoreFullscreenTransitionBlur?.()) return;
     pauseGame();
   }
-  function onFocus() { resumeGame(); }
+  function onFocus() {
+    if (!overlay.classList.contains('is-hidden')) {
+      resultButton.focus({ preventScroll: true });
+      return;
+    }
+    resumeGame();
+  }
   function onVisibilityChange() { if (document.hidden) pauseGame(); else resumeGame(); }
+  function trapDialogTab(event) {
+    if (event.key !== 'Tab') return;
+    const dialog = overlay.classList.contains('is-hidden')
+      ? pauseOverlay.classList.contains('is-hidden') ? null : pauseOverlay
+      : overlay;
+    if (!dialog) return;
+    const focusable = Array.from(dialog.querySelectorAll(
+      'button:not(:disabled), select:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
+    )).filter((element) => element.getClientRects().length);
+    if (!focusable.length) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
 
   resultButton.addEventListener('click', restartMatch);
   resultMenuButton.addEventListener('click', () => gameOptions.onMenu?.());
@@ -5772,6 +5858,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   practicePlayerSelect?.addEventListener('change', onPracticePlayerChange);
   practiceDodgeSlider?.addEventListener('input', onPracticeDodgeRateChange);
   updatePracticeTargetCount();
+  window.addEventListener('keydown', trapDialogTab, true);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
@@ -5785,6 +5872,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   canvas.addEventListener('contextrestored', onCanvasContextRestored);
   reportPauseState(false);
   updateScore();
+  canvas.focus({ preventScroll: true });
   frameId = requestAnimationFrame(frame);
 
   return {
@@ -5812,6 +5900,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       destroyed = true;
       cancelAnimationFrame(frameId);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', trapDialogTab, true);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);

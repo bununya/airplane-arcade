@@ -1,8 +1,9 @@
-Tanks 2.3.0 adds Practice mode, Bullet Dodge, and Hard Survival.
+Tanks 2.4.0 polishes the whole game and makes matches easier to set up and follow.
 
-- Practice lets you start without bots, grant power-ups, and add stationary targets.
-- Bullet Dodge launches adjustable streams of shots near players.
-- Hard Survival doubles the wave size for Solo, Duos, and Trios, with random power-ups for each bot.
-- Rocket explosions damage nearby opponents when a rocket hits a wall or tank; the shooter and teammates remain safe.
+- The setup and match screens share a cleaner charcoal-and-blue look, with better layouts in small windows and sharper high-DPI map previews.
+- Results are easier to read in large matches, clearly identify players and bots, and show one clear restart action.
+- Pause, results, and display-recovery dialogs now keep keyboard and screen-reader focus where it belongs.
+- Settings show the installed version and give clear update progress, download details, and a ready-to-restart state.
+- Survival and respawn callouts identify the tank that was eliminated.
 
-The Windows x64 installer checks for updates automatically. View download progress in Settings and restart when ready to install.
+The Windows x64 installer checks for stable updates automatically. View the version and download progress in Settings, then restart when you’re ready to install.

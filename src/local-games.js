@@ -494,6 +494,12 @@ function selectMode(mode) {
   botCountTouched = false;
   setDefaultBotCount();
   refreshSetup();
+  $('tanksSettings').querySelector('.setup-fields').scrollTop = 0;
+  const selectedTab = $('gameModeMenu').querySelector(`[data-game="${mode}"]`);
+  if (selectedTab && $('gameModeMenu').scrollWidth > $('gameModeMenu').clientWidth) {
+    selectedTab.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'nearest', inline: 'nearest' });
+  }
 }
 
 function selectPracticeMode(mode) {
@@ -502,6 +508,7 @@ function selectPracticeMode(mode) {
   selectedBotCount = 0;
   botCountTouched = false;
   refreshSetup();
+  $('tanksSettings').querySelector('.setup-fields').scrollTop = 0;
 }
 
 function changeTeamFormat(size) {
@@ -527,9 +534,13 @@ function returnToSetup() {
   $('setupMain').classList.remove('is-hidden');
   $('settingsScreen').classList.add('is-hidden');
   $('otherPause').textContent = 'PAUSE';
+  $('otherPause').removeAttribute('disabled');
+  $('otherPause').hidden = false;
   $('otherPause').setAttribute('aria-pressed', 'false');
   $('otherPause').setAttribute('aria-label', 'Pause match (P)');
   $('otherPause').title = 'Pause match (P)';
+  $('otherRestart').removeAttribute('disabled');
+  $('otherRestart').hidden = false;
   window.tanks?.setFullscreen(false);
   previewMapSeed = (Math.random() * 0xffffffff) >>> 0 || 1;
   drawTanksSetupPreview();
@@ -547,6 +558,10 @@ function startCurrent() {
   if (activeMode === requestedMode && activeGame) return true;
   activeGame?.destroy?.();
   activeMode = requestedMode;
+  $('otherPause').removeAttribute('disabled');
+  $('otherPause').hidden = false;
+  $('otherRestart').removeAttribute('disabled');
+  $('otherRestart').hidden = false;
   $('setupScreen').classList.add('is-hidden');
   $('settingsScreen').classList.add('is-hidden');
   $('otherGameScreen').classList.remove('is-hidden');
@@ -858,9 +873,10 @@ Array.from($('tanksSettings').querySelectorAll('[data-player-control]')).forEach
 refreshSetup();
 updateSoundButtons();
 window.addEventListener('keydown', (event) => {
-  const typing = event.target instanceof HTMLElement
-    && event.target.closest('input, select, textarea, [contenteditable="true"]');
-  if (activeMode && !typing && !event.repeat) {
+  const target = event.target instanceof Element ? event.target : null;
+  const editable = target?.closest('input, select, textarea, [contenteditable="true"], [role="slider"]');
+  const interactive = target?.closest('button, a, input, select, textarea, [contenteditable="true"], [role="button"], [role="slider"]');
+  if (activeMode && !editable && !event.repeat) {
     const shortcut = event.key.toLowerCase();
     if (shortcut === 'p') {
       event.preventDefault();
@@ -876,13 +892,14 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !activeMode && !$('settingsScreen').classList.contains('is-hidden')) {
     event.preventDefault();
     showSetupSettings(false);
-  } else if (event.key === 'Escape' && activeMode) {
+  } else if (event.key === 'Escape' && activeMode && !editable) {
     event.preventDefault();
     activeGame?.togglePause?.();
   } else if (event.key === 'Enter' && !activeMode && !$('setupScreen').classList.contains('is-hidden')
     && !$('settingsScreen').classList.contains('is-hidden')) {
     return;
-  } else if (event.key === 'Enter' && !activeMode && !$('setupScreen').classList.contains('is-hidden')) {
+  } else if (event.key === 'Enter' && !activeMode && !$('setupScreen').classList.contains('is-hidden') && !interactive) {
+    event.preventDefault();
     startCurrent();
   }
 });
