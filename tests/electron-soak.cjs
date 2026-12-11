@@ -331,8 +331,10 @@ app.whenReady().then(async () => {
     await evaluate("document.getElementById('soundSettingsToggle').click()");
     assert.equal(await evaluate("document.getElementById('soundSetup').getAttribute('aria-pressed')"), 'false', 'settings can restore sound');
     await evaluate("document.getElementById('settingsNav').click()");
+    await waitFor("document.activeElement.id === 'settingsBack'");
     assert.equal(await evaluate("document.activeElement.id"), 'settingsBack', 'Settings opens with focus on Back');
     await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    await waitFor("document.activeElement.id === 'settingsNav'");
     assert.equal(await evaluate("document.activeElement.id"), 'settingsNav', 'Escape returns focus to the Settings button');
     await evaluate("document.getElementById('resetGameplaySettings').click()");
     assert.equal(await evaluate("document.getElementById('reloadTime').value"), '2', 'reset restores the new 2-second reload default');

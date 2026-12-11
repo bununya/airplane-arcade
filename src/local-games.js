@@ -776,7 +776,8 @@ function showSetupSettings(show) {
   $('setupScreen').classList.toggle('settings-open', show);
   $('setupMain').classList.toggle('is-hidden', show);
   $('settingsScreen').classList.toggle('is-hidden', !show);
-  (show ? $('settingsBack') : $('settingsNav')).focus();
+  const focusTarget = show ? $('settingsBack') : $('settingsNav');
+  requestAnimationFrame(() => focusTarget.focus({ preventScroll: true }));
 }
 $('settingsNav').addEventListener('click', async () => {
   showSetupSettings(true);
