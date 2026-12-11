@@ -103,8 +103,18 @@ async function startMode(mode) {
   await waitFor(`document.getElementById('otherMute').getAttribute('aria-pressed') === ${JSON.stringify(soundBeforeShortcut)}`);
   const pausedLabel = await evaluate("document.getElementById('otherPause').textContent");
   assert.equal(pausedLabel, 'PAUSE', `${mode}: pause button starts in its ready state`);
-  await evaluate("document.getElementById('otherPause').dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }))");
-  await waitFor("document.getElementById('otherPause').textContent === 'RESUME'");
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }))");
+  try {
+    await waitFor("document.getElementById('otherPause').textContent === 'RESUME'");
+  } catch (error) {
+    const state = await evaluate(`({ label: document.getElementById('otherPause').textContent,
+      hidden: document.hidden, focused: document.hasFocus(), activeId: document.activeElement?.id || '',
+      activeClass: document.activeElement?.className || '',
+      paused: !document.querySelector('.tanks-pause-overlay').classList.contains('is-hidden'),
+      results: !document.querySelector('.tanks-overlay').classList.contains('is-hidden'),
+      message: document.querySelector('.tanks-round-message')?.textContent || '' })`);
+    throw new Error(`${error.message}; pause shortcut state: ${JSON.stringify(state)}`);
+  }
   assert.equal(await evaluate("document.getElementById('otherPause').getAttribute('aria-label')"), 'Resume match (P)',
     `${mode}: pause shortcut updates the accessible action`);
   const pauseChoices = await evaluate(`({
