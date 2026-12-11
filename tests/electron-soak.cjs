@@ -65,7 +65,7 @@ async function startMode(mode) {
       active: document.activeElement === canvas, tabIndex: canvas.tabIndex, rules };
   })()`);
   if (process.platform === 'win32') {
-    assert.ok(canvasFocusCue.rules.some(rule => rule.css.includes('1px') && rule.css.includes('#596e80')),
+    assert.ok(canvasFocusCue.rules.some(rule => rule.selector === '.tanks-canvas:focus' && rule.css.includes('1px')),
       `${mode}: app stylesheet configures its canvas focus cue while Windows keeps its native focus indicator (${JSON.stringify(canvasFocusCue)})`);
   } else {
     assert.equal(canvasFocusCue.width, '1px',
