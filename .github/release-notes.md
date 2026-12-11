@@ -1,7 +1,6 @@
-Tanks 2.4.3 improves solo Survival starts and firing controls.
+Tanks 2.4.4 tightens rocket blasts and fixes Hard Survival's first wave.
 
-- Human and bot groups now spawn facing one another in Survival; respawns turn toward the living opposing team.
-- Solo play accepts Space, either Shift key, or Enter to shoot. The control picker still displays the chosen primary control.
-- Added Survival spawn-facing and alternate-fire regression checks.
+- Rocket explosions now have a smaller damage radius and tighter particle burst. Shooting down a rocket only damages its shooter when they are close enough to the blast.
+- Hard Survival bots now receive their random power-ups on wave one as well as later waves.
 
 The Windows x64 installer checks for stable updates automatically. View the version and download progress in Settings, then restart when you’re ready to install it.

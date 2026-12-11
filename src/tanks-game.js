@@ -7,6 +7,7 @@ const TINY_MAP_ACCELERATION = 540;
 const BULLET_RADIUS = 5;
 const BULLET_SPEED = 207;
 const BULLET_LIFETIME = 8;
+const ROCKET_BLAST_RADIUS = 38;
 const MAGAZINE_SIZE = 6;
 const RELOAD_SECONDS = 2;
 const MAX_CONTACTS_PER_FRAME = 24;
@@ -60,7 +61,7 @@ export function projectileCanHitTank(bullet, index, tank, owner) {
   return bullet.type !== 'laser' || !bullet.hitPlayers?.includes(index);
 }
 
-function rocketBlastVictims(tanks, rocket, blastRadius = 76, shotDownBy = null) {
+function rocketBlastVictims(tanks, rocket, blastRadius = ROCKET_BLAST_RADIUS, shotDownBy = null) {
   const protectedOwners = [rocket.owner, rocket.originalOwner].filter(Number.isInteger);
   const protectedTeams = new Set(protectedOwners.map((owner) => tanks[owner]?.teamId)
     .filter((teamId) => teamId !== null && teamId !== undefined));
@@ -71,7 +72,12 @@ function rocketBlastVictims(tanks, rocket, blastRadius = 76, shotDownBy = null) 
     .sort((a, b) => a.distance - b.distance)
     .map(({ index }) => index);
   if (Number.isInteger(shotDownBy) && tanks[shotDownBy] && !tanks[shotDownBy].exploding
-    && !victims.includes(shotDownBy)) victims.push(shotDownBy);
+    && !victims.includes(shotDownBy)) {
+    const shooter = tanks[shotDownBy];
+    if (Math.hypot(shooter.x - rocket.x, shooter.y - rocket.y) < blastRadius + shooter.radius) {
+      victims.push(shotDownBy);
+    }
+  }
   return victims;
 }
 
@@ -2737,6 +2743,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   let matchOver = false;
   let matchTimeRemaining = objectiveDurationSeconds;
   let simTime = 0;
+  if (survivalMode && survivalHardMode && !practiceMode) {
+    tanks.slice(humanPlayerCount).forEach(giveRandomSurvivalPower);
+  }
   let lastFrame = 0;
   let frameId = 0;
   let destroyed = false;
@@ -4176,32 +4185,33 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function addExplosion(x, y, accent = '#e08d42', options = {}) {
     explosions.push({ x, y, age: 0, life: options.life || .62, scale: options.scale || 1,
       color: options.color || accent, kind: options.kind || 'standard' });
+    const particleScale = options.particleScale ?? 1;
     for (let i = 0; i < 28; i += 1) {
       const angle = Math.random() * TAU;
-      const speed = randomBetween(85, 290);
+      const speed = randomBetween(85, 290) * particleScale;
       particles.push({
         x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
         life: randomBetween(.34, .72), maxLife: .72,
-        size: randomBetween(1.8, 4.8),
+        size: randomBetween(1.8, 4.8) * particleScale,
         color: i % 2 ? accent : '#f0a64c'
       });
     }
     for (let i = 0; i < 12; i += 1) {
       const angle = Math.random() * TAU;
-      const speed = randomBetween(12, 46);
+      const speed = randomBetween(12, 46) * particleScale;
       particles.push({
         x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 16,
         life: randomBetween(.62, 1.1), maxLife: 1.1,
-        size: randomBetween(4, 8), alpha: .44, color: '#68696b'
+        size: randomBetween(4, 8) * particleScale, alpha: .44, color: '#68696b'
       });
     }
     for (let i = 0; i < 10; i += 1) {
       const angle = Math.random() * TAU;
-      const speed = randomBetween(95, 235);
+      const speed = randomBetween(95, 235) * particleScale;
       particles.push({
         x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
         life: randomBetween(.45, .8), maxLife: .8,
-        size: randomBetween(3, 6), rotation: Math.random() * TAU,
+        size: randomBetween(3, 6) * particleScale, rotation: Math.random() * TAU,
         spin: randomBetween(-12, 12), shape: 'fragment',
         color: i % 2 ? accent : '#44464a'
       });
@@ -5103,9 +5113,11 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   }
 
   function detonateRocket(bullet, shotDownBy = null) {
-    addExplosion(bullet.x, bullet.y, bullet.color || '#e08d42', { scale: 1.35, life: .72 });
+    addExplosion(bullet.x, bullet.y, bullet.color || '#e08d42', {
+      scale: .8, particleScale: .72, life: .72
+    });
     const hits = [];
-    for (const index of rocketBlastVictims(tanks, bullet, 76, shotDownBy)) {
+    for (const index of rocketBlastVictims(tanks, bullet, ROCKET_BLAST_RADIUS, shotDownBy)) {
       const tank = tanks[index];
       if ((tank.shieldCharges || 0) > 0) {
         consumeShield(tank);

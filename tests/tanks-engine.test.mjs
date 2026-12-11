@@ -441,8 +441,8 @@ test('rocket blasts hit nearby enemies but spare the shooter and their teammates
   const tanks = [
     { x: 0, y: 0, radius: 10, teamId: 'red' },
     { x: 35, y: 0, radius: 10, teamId: 'red' },
-    { x: 50, y: 0, radius: 10, teamId: 'blue' },
-    { x: 80, y: 0, radius: 10, teamId: 'green' },
+    { x: 35, y: 0, radius: 10, teamId: 'blue' },
+    { x: 45, y: 0, radius: 10, teamId: 'green' },
     { x: 90, y: 0, radius: 10, teamId: 'purple' },
     { x: 5, y: 0, radius: 10, teamId: 'yellow', exploding: true }
   ];
@@ -450,17 +450,17 @@ test('rocket blasts hit nearby enemies but spare the shooter and their teammates
   assert.deepEqual(engine.rocketBlastVictims(tanks, rocket), [2, 3]);
 });
 
-test('shooting down a rocket makes its blast hit the shooter too', () => {
+test('shooting down a rocket only hits the shooter when they are in blast range', () => {
   const tanks = [
     { x: 0, y: 0, radius: 10, teamId: 'red' },
     { x: 35, y: 0, radius: 10, teamId: 'red' },
     { x: 50, y: 0, radius: 10, teamId: 'blue' },
     { x: 80, y: 0, radius: 10, teamId: 'green' },
-    { x: 90, y: 0, radius: 10, teamId: 'purple' },
+    { x: 45, y: 0, radius: 10, teamId: 'purple' },
     { x: 5, y: 0, radius: 10, teamId: 'yellow', exploding: true }
   ];
   const rocket = { x: 0, y: 0, owner: 0, originalOwner: 0 };
-  assert.deepEqual(engine.rocketBlastVictims(tanks, rocket, 76, 4), [2, 3, 4]);
+  assert.deepEqual(engine.rocketBlastVictims(tanks, rocket, 38, 4), [4]);
 });
 
 test('a rocket detonates on its first valid bullet hit', () => {

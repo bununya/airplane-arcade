@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.4
+
+- Reduced rocket blast damage and visual particle spread so nearby players are not eliminated from across a large part of the arena. Players who shoot down a rocket are only caught in the blast when they are within its radius.
+- Gave Hard Survival bots their random power-ups on the initial wave as well as later waves.
+- Updated the rocket blast regression expectations for the tighter radius and close-range self-damage.
+
 ## 2.4.3
 
 - Survival teams now start each wave facing the opposing spawn group, and respawns face living opponents.
